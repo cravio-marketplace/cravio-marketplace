@@ -85,18 +85,43 @@ async function create(req, res) {
         .single();
     if (error) return res.status(500).json({ error: error.message });
 
+    let savedVariants = [];
     if (Array.isArray(variations) && variations.length) {
         const variantInserts = variations.map((v) => ({
             menu_item_id: menuItem.id,
-            name: v.name,
+            name: v.name.trim(),
             price: v.price,
             quantity: v.quantity ?? null,
             available: v.available !== false,
         }));
-        await supabase.from('item_variants').insert(variantInserts);
+        const { data: variants, error: variantsError } = await supabase
+            .from('item_variants')
+            .insert(variantInserts)
+            .select();
+
+        if (variantsError) {
+            // Avoid leaving an apparently-created item when its variations failed.
+            const { error: cleanupError } = await supabase
+                .from('menu_items')
+                .delete()
+                .eq('id', menuItem.id)
+                .eq('vendor_id', req.vendor.id);
+
+            return res.status(500).json({
+                error: cleanupError
+                    ? 'Could not save item variations and automatic cleanup failed. Contact support before retrying.'
+                    : 'Could not save item variations. The item creation was rolled back.',
+                details: variantsError.message,
+                cleanup_error: cleanupError?.message,
+            });
+        }
+        savedVariants = variants || [];
     }
 
-    res.json({ success: true, item: menuItem });
+    res.status(201).json({
+        success: true,
+        item: { ...menuItem, item_variants: savedVariants },
+    });
 }
 
 /**
