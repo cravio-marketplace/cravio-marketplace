@@ -25,7 +25,7 @@
  */
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Lock, Mail, Phone } from "lucide-react";
+import { ArrowRight, Lock, Mail, Phone, Eye, EyeOff } from "lucide-react";
 import toast from "react-hot-toast";
 
 import { useAuth } from "../contexts/AuthContext";
@@ -69,6 +69,8 @@ export default function SignUp() {
     const [cac, setCac] = useState({ url: null, fileName: null });
     const [errors, setErrors] = useState({});
     const [loading, setLoading] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
 
     // Pre-fill the channel they verified on, and require the OTHER if it
@@ -181,24 +183,34 @@ export default function SignUp() {
                         <div>
                             <Input
                                 label="Password *"
-                                type="password"
+                                type={showPassword ? "text" : "password"}
                                 value={form.password}
                                 onChange={set('password')}
                                 error={errors.password}
-                                hint="8+ chars with letters and numbers"
+                                hint="At least 8 characters, including one letter and one number."
                                 autoComplete="new-password"
                                 leftIcon={<Lock size={16} />}
+                                rightIcon={
+                                    <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Hide password" : "Show password"} className="text-gray-400 hover:text-gray-600">
+                                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                                    </button>
+                                }
                                 required
                             />
                             <PasswordStrength value={form.password} />
                         </div>
                         <Input
                             label="Confirm password *"
-                            type="password"
+                            type={showConfirmPassword ? "text" : "password"}
                             value={form.confirm_password}
                             onChange={set('confirm_password')}
                             error={errors.confirm_password}
                             autoComplete="new-password"
+                            rightIcon={
+                                <button type="button" onClick={() => setShowConfirmPassword((v) => !v)} aria-label={showConfirmPassword ? "Hide password" : "Show password"} className="text-gray-400 hover:text-gray-600">
+                                    {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                                </button>
+                            }
                             required
                         />
                     </div>
