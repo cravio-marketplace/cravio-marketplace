@@ -46,6 +46,7 @@ export default function Login() {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
+    const [rememberMe, setRememberMe] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [rejected, setRejected] = useState(null); // { reason } | null
@@ -62,7 +63,7 @@ export default function Login() {
 
         setLoading(true);
         try {
-            await signIn({ email, password });
+            await signIn({ email, password, rememberMe });
             toast.success('Login successful! Redirecting to your dashboard...');
             navigate('/dashboard');
         } catch (err) {
@@ -152,7 +153,11 @@ export default function Login() {
                         }
                         required
                     />
-                    <div className="flex justify-end mt-1.5">
+                    <div className="flex items-center justify-between mt-2">
+                        <label className="flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
+                            <input type="checkbox" checked={rememberMe} onChange={(e) => setRememberMe(e.target.checked)} className="h-4 w-4 accent-brand-orange" />
+                            Remember me
+                        </label>
                         <Link
                             to="/forgot-password"
                             className="text-xs font-medium text-brand-orange hover:text-brand-orange-600"
