@@ -135,7 +135,7 @@ export function AuthProvider({ children }) {
                     const { data } = await authApi.login(credentials);
 
                     // 1. Sync the browser Supabase client FIRST
-                    const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
+                    const { error: sessionError } = await supabase.auth.setSession({
                         access_token: data.token,
                         refresh_token: data.refresh_token,
                     });
