@@ -171,6 +171,9 @@ async function createReview(req,res,next){
   const order=await supabase.from('orders').select('id,vendor_id,customer_id,status').eq('id',orderId).eq('customer_id',req.customer.id).maybeSingle();
   if(order.error)throw order.error;if(!order.data)return res.status(404).json({error:'Order not found.'});
   if(order.data.status!=='completed')return res.status(409).json({error:'You can review a vendor only after the order is completed.'});
+  const verification=await supabase.from('student_verifications').select('status').eq('user_id',req.customer.id).maybeSingle();
+  if(verification.error){if(['42P01','PGRST205'].includes(verification.error.code))return res.status(503).json({error:'Student verification is not configured yet.'});throw verification.error;}
+  if(verification.data?.status!=='approved')return res.status(403).json({error:'Approved MIU student verification is required to submit a review.'});
   const inserted=await supabase.from('vendor_reviews').insert({
    order_id:orderId,vendor_id:order.data.vendor_id,customer_id:req.customer.id,rating,comment,status:'published'
   }).select('id,order_id,vendor_id,rating,comment,status,created_at').single();
