@@ -79,7 +79,7 @@ async function studentVerificationReview(req,res,next){
   const updated=await supabase.from('student_verifications').update(patch).eq('user_id',id).eq('status','pending').select().single();
   if(updated.error)throw updated.error;
   await audit(req,'student_verification_'+status,'student_verification',id,old.data,updated.data,reason);
-  let documentDeleted=false,documentCleanupPending=false;
+  let documentDeleted=!old.data.document_path,documentCleanupPending=false;
   if(old.data.document_path){
    const removed=await supabase.storage.from('student-id-documents').remove([old.data.document_path]);
    if(!removed.error){
