@@ -110,4 +110,75 @@ async function studentVerificationDeleteDocument(req,res,next){
  }catch(e){next(e);}
 }
 
-module.exports={studentVerifications,studentVerificationDocument,studentVerificationReview,studentVerificationDeleteDocument,adminsList,adminUpdate,vendors,vendorDetail,vendorAction,orders,orderDetail,orderAction,customers,customerOrders,customerBlock,disputes,disputeUpdate,settings,updateSettings,settlements,settlementRecord,exportOrders,exportSettlements};
+
+async function staffVerifications(req,res,next){
+ try{
+  if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
+  const status=String(req.query.status||'pending');
+  if(!['pending','approved','rejected'].includes(status))return bad(res,'Invalid verification status');
+  const {page,limit,from,to}=pageArgs(req);
+  const x=await supabase.from('staff_verifications').select('user_id,full_name,campus,staff_number,department,job_title,document_path,status,rejection_reason,submitted_at,reviewed_at',{count:'exact'}).eq('status',status).order('submitted_at',{ascending:true}).range(from,to);
+  if(x.error){if(['42P01','PGRST205'].includes(x.error.code))return bad(res,'Staff verification is not configured yet. Apply the staff verification migration.',503);throw x.error;}
+  res.json({data:x.data||[],total:x.count||0,page,limit});
+ }catch(e){next(e);}
+}
+async function staffVerificationDocument(req,res,next){
+ try{
+  if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
+  const x=await supabase.from('staff_verifications').select('document_path').eq('user_id',req.params.id).maybeSingle();
+  if(x.error){if(['42P01','PGRST205'].includes(x.error.code))return bad(res,'Staff verification is not configured yet.',503);throw x.error;}
+  if(!x.data||!x.data.document_path)return bad(res,'Staff ID document is no longer available',404);
+  const signed=await supabase.storage.from('staff-id-documents').createSignedUrl(x.data.document_path,120);
+  if(signed.error)throw signed.error;
+  res.json({signed_url:signed.data.signedUrl,expires_in:120});
+ }catch(e){next(e);}
+}
+async function staffVerificationReview(req,res,next){
+ try{
+  if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
+  const id=req.params.id,status=req.body.status;
+  if(!/^[0-9a-f-]{36}$/i.test(id))return bad(res,'Invalid account ID');
+  if(!['approved','rejected'].includes(status))return bad(res,'Status must be approved or rejected');
+  const reason=status==='rejected'?String(req.body.rejection_reason||'').trim().slice(0,500):null;
+  if(status==='rejected'&&reason.length<3)return bad(res,'A rejection reason of at least 3 characters is required');
+  const old=await supabase.from('staff_verifications').select('*').eq('user_id',id).maybeSingle();
+  if(old.error){if(['42P01','PGRST205'].includes(old.error.code))return bad(res,'Staff verification is not configured yet.',503);throw old.error;}
+  if(!old.data)return bad(res,'Staff verification not found',404);
+  if(old.data.status!=='pending')return bad(res,'This verification has already been reviewed',409);
+  if(status==='approved'&&!old.data.document_path)return bad(res,'The staff ID document is missing. Reject this submission and ask the staff member to resubmit.',409);
+  const patch={status,rejection_reason:reason,reviewed_by:req.admin.id,reviewed_at:new Date().toISOString()};
+  const updated=await supabase.from('staff_verifications').update(patch).eq('user_id',id).eq('status','pending').select().single();
+  if(updated.error)throw updated.error;
+  await audit(req,'staff_verification_'+status,'staff_verification',id,old.data,updated.data,reason);
+  let documentDeleted=!old.data.document_path,documentCleanupPending=false;
+  if(old.data.document_path){
+   const removed=await supabase.storage.from('staff-id-documents').remove([old.data.document_path]);
+   if(!removed.error){
+    const cleared=await supabase.from('staff_verifications').update({document_path:null}).eq('user_id',id);
+    if(cleared.error){documentCleanupPending=true;console.error('Staff ID path cleanup failed:',cleared.error);}
+    else documentDeleted=true;
+   }else{documentCleanupPending=true;console.error('Staff ID file cleanup failed:',removed.error);}
+  }
+  res.json({success:true,verification:updated.data,document_deleted:documentDeleted,document_cleanup_pending:documentCleanupPending});
+ }catch(e){next(e);}
+}
+async function staffVerificationDeleteDocument(req,res,next){
+ try{
+  if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
+  const id=req.params.id;
+  if(!/^[0-9a-f-]{36}$/i.test(id))return bad(res,'Invalid account ID');
+  const old=await supabase.from('staff_verifications').select('document_path,status').eq('user_id',id).maybeSingle();
+  if(old.error){if(['42P01','PGRST205'].includes(old.error.code))return bad(res,'Staff verification is not configured yet.',503);throw old.error;}
+  if(!old.data)return bad(res,'Staff verification not found',404);
+  if(old.data.status==='pending')return bad(res,'Review the pending verification before deleting its document',409);
+  if(!old.data.document_path)return res.json({success:true,document_deleted:true});
+  const removed=await supabase.storage.from('staff-id-documents').remove([old.data.document_path]);
+  if(removed.error)throw removed.error;
+  const updated=await supabase.from('staff_verifications').update({document_path:null}).eq('user_id',id).select().single();
+  if(updated.error)throw updated.error;
+  await audit(req,'staff_verification_document_delete','staff_verification',id,{document_path:old.data.document_path},{document_path:null},'Delete staff ID document after review');
+  res.json({success:true,document_deleted:true});
+ }catch(e){next(e);}
+}
+
+module.exports={staffVerifications,staffVerificationDocument,staffVerificationReview,staffVerificationDeleteDocument,studentVerifications,studentVerificationDocument,studentVerificationReview,studentVerificationDeleteDocument,adminsList,adminUpdate,vendors,vendorDetail,vendorAction,orders,orderDetail,orderAction,customers,customerOrders,customerBlock,disputes,disputeUpdate,settings,updateSettings,settlements,settlementRecord,exportOrders,exportSettlements};
