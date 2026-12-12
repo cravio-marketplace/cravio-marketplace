@@ -150,4 +150,37 @@ async function getMine(req, res, next) {
     } catch (error) { return next(error); }
 }
 
-module.exports = { feePreview, create, listMine, getMine };
+
+async function getMyReview(req,res,next){
+ try{
+  const orderId=Number(req.params.orderId);
+  if(!Number.isSafeInteger(orderId)||orderId<=0)return res.status(400).json({error:'Invalid order ID.'});
+  const order=await supabase.from('orders').select('id,status').eq('id',orderId).eq('customer_id',req.customer.id).maybeSingle();
+  if(order.error)throw order.error;if(!order.data)return res.status(404).json({error:'Order not found.'});
+  const review=await supabase.from('vendor_reviews').select('id,rating,comment,status,created_at').eq('order_id',orderId).eq('customer_id',req.customer.id).maybeSingle();
+  if(review.error){if(['42P01','PGRST205'].includes(review.error.code))return res.status(503).json({error:'Verified-purchase reviews are not configured yet.'});throw review.error;}
+  return res.json({success:true,review:review.data||null});
+ }catch(e){return next(e);}
+}
+async function createReview(req,res,next){
+ try{
+  const orderId=Number(req.body?.order_id),rating=Number(req.body?.rating),comment=cleanText(req.body?.comment,1000);
+  if(!Number.isSafeInteger(orderId)||orderId<=0)return res.status(400).json({error:'A valid order ID is required.'});
+  if(!Number.isInteger(rating)||rating<1||rating>5)return res.status(400).json({error:'Choose a rating from 1 to 5 stars.'});
+  if(typeof req.body?.comment==='string'&&req.body.comment.trim().length>1000)return res.status(400).json({error:'Your review comment must be 1,000 characters or fewer.'});
+  const order=await supabase.from('orders').select('id,vendor_id,customer_id,status').eq('id',orderId).eq('customer_id',req.customer.id).maybeSingle();
+  if(order.error)throw order.error;if(!order.data)return res.status(404).json({error:'Order not found.'});
+  if(order.data.status!=='completed')return res.status(409).json({error:'You can review a vendor only after the order is completed.'});
+  const inserted=await supabase.from('vendor_reviews').insert({
+   order_id:orderId,vendor_id:order.data.vendor_id,customer_id:req.customer.id,rating,comment,status:'published'
+  }).select('id,order_id,vendor_id,rating,comment,status,created_at').single();
+  if(inserted.error){
+   if(inserted.error.code==='23505')return res.status(409).json({error:'You have already reviewed this completed order.'});
+   if(['42P01','PGRST205'].includes(inserted.error.code))return res.status(503).json({error:'Verified-purchase reviews are not configured yet.'});
+   throw inserted.error;
+  }
+  return res.status(201).json({success:true,review:inserted.data});
+ }catch(e){return next(e);}
+}
+
+module.exports = { feePreview, create, listMine, getMine, getMyReview, createReview };
