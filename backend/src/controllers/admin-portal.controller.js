@@ -78,7 +78,34 @@ async function studentVerificationReview(req,res,next){
   const updated=await supabase.from('student_verifications').update(patch).eq('user_id',id).eq('status','pending').select().single();
   if(updated.error)throw updated.error;
   await audit(req,'student_verification_'+status,'student_verification',id,old.data,updated.data,reason);
-  res.json({success:true,verification:updated.data});
+  let documentDeleted=false,documentCleanupPending=false;
+  if(old.data.document_path){
+   const removed=await supabase.storage.from('student-id-documents').remove([old.data.document_path]);
+   if(!removed.error){
+    const cleared=await supabase.from('student_verifications').update({document_path:null}).eq('user_id',id);
+    if(cleared.error){documentCleanupPending=true;console.error('Student ID path cleanup failed:',cleared.error);}
+    else documentDeleted=true;
+   }else{documentCleanupPending=true;console.error('Student ID file cleanup failed:',removed.error);}
+  }
+  res.json({success:true,verification:updated.data,document_deleted:documentDeleted,document_cleanup_pending:documentCleanupPending});
  }catch(e){next(e);}
 }
-\nmodule.exports={studentVerifications,studentVerificationDocument,studentVerificationReview,adminsList,adminUpdate,vendors,vendorDetail,vendorAction,orders,orderDetail,orderAction,customers,customerOrders,customerBlock,disputes,disputeUpdate,settings,updateSettings,settlements,settlementRecord,exportOrders,exportSettlements};
+\n
+async function studentVerificationDeleteDocument(req,res,next){
+ try{
+  if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
+  const id=req.params.id;
+  if(!/^[0-9a-f-]{36}$/i.test(id))return bad(res,'Invalid customer ID');
+  const old=await supabase.from('student_verifications').select('document_path,status').eq('user_id',id).maybeSingle();
+  if(old.error)throw old.error;if(!old.data)return bad(res,'Student verification not found',404);
+  if(old.data.status==='pending')return bad(res,'Review the pending verification before deleting its document',409);
+  if(!old.data.document_path)return res.json({success:true,document_deleted:true});
+  const removed=await supabase.storage.from('student-id-documents').remove([old.data.document_path]);
+  if(removed.error)throw removed.error;
+  const updated=await supabase.from('student_verifications').update({document_path:null}).eq('user_id',id).select().single();
+  if(updated.error)throw updated.error;
+  await audit(req,'student_verification_document_delete','student_verification',id,{document_path:old.data.document_path},{document_path:null},'Delete student ID document after review');
+  res.json({success:true,document_deleted:true});
+ }catch(e){next(e);}
+}
+\nmodule.exports={studentVerifications,studentVerificationDocument,studentVerificationReview,studentVerificationDeleteDocument,adminsList,adminUpdate,vendors,vendorDetail,vendorAction,orders,orderDetail,orderAction,customers,customerOrders,customerBlock,disputes,disputeUpdate,settings,updateSettings,settlements,settlementRecord,exportOrders,exportSettlements};
