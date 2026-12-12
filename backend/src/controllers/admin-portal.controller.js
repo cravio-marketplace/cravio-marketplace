@@ -90,7 +90,7 @@ async function studentVerificationReview(req,res,next){
   res.json({success:true,verification:updated.data,document_deleted:documentDeleted,document_cleanup_pending:documentCleanupPending});
  }catch(e){next(e);}
 }
-\n
+
 async function studentVerificationDeleteDocument(req,res,next){
  try{
   if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
@@ -108,4 +108,5 @@ async function studentVerificationDeleteDocument(req,res,next){
   res.json({success:true,document_deleted:true});
  }catch(e){next(e);}
 }
-\nmodule.exports={studentVerifications,studentVerificationDocument,studentVerificationReview,studentVerificationDeleteDocument,adminsList,adminUpdate,vendors,vendorDetail,vendorAction,orders,orderDetail,orderAction,customers,customerOrders,customerBlock,disputes,disputeUpdate,settings,updateSettings,settlements,settlementRecord,exportOrders,exportSettlements};
+
+module.exports={studentVerifications,studentVerificationDocument,studentVerificationReview,studentVerificationDeleteDocument,adminsList,adminUpdate,vendors,vendorDetail,vendorAction,orders,orderDetail,orderAction,customers,customerOrders,customerBlock,disputes,disputeUpdate,settings,updateSettings,settlements,settlementRecord,exportOrders,exportSettlements};
