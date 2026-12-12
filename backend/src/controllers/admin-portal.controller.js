@@ -57,7 +57,7 @@ async function studentVerificationDocument(req,res,next){
  try{
   if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
   const x=await supabase.from('student_verifications').select('document_path').eq('user_id',req.params.id).maybeSingle();
-  if(x.error)throw x.error;if(!x.data)return bad(res,'Student verification not found',404);
+  if(x.error)throw x.error;if(!x.data||!x.data.document_path)return bad(res,'Student ID document is no longer available',404);
   const signed=await supabase.storage.from('student-id-documents').createSignedUrl(x.data.document_path,120);
   if(signed.error)throw signed.error;
   res.json({signed_url:signed.data.signedUrl,expires_in:120});
