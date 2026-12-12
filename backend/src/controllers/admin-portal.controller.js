@@ -116,7 +116,7 @@ async function staffVerifications(req,res,next){
   const status=String(req.query.status||'pending');
   if(!['pending','approved','rejected'].includes(status))return bad(res,'Invalid verification status');
   const {page,limit,from,to}=pageArgs(req);
-  const x=await supabase.from('staff_verifications').select('user_id,full_name,campus,staff_id_number,document_path,status,rejection_reason,submitted_at,reviewed_at',{count:'exact'}).eq('status',status).order('submitted_at',{ascending:true}).range(from,to);
+  const x=await supabase.from('staff_verifications').select('user_id,full_name,campus,staff_id_number,department,document_path,status,rejection_reason,submitted_at,reviewed_at',{count:'exact'}).eq('status',status).order('submitted_at',{ascending:true}).range(from,to);
   if(x.error)throw x.error;
   res.json({data:x.data||[],total:x.count||0,page,limit});
  }catch(e){next(e);}
