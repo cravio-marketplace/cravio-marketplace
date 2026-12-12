@@ -41,4 +41,44 @@ async function exportSettlements(req,res,next){try{const x=await supabase.from('
 
 async function adminsList(req,res,next){try{const x=await supabase.from('admin_profiles').select('*').order('created_at',{ascending:false});if(x.error)throw x.error;const users=await admin.auth.admin.listUsers({page:1,perPage:1000});if(users.error)throw users.error;const map=new Map((users.data.users||[]).map(u=>[u.id,u.email]));res.json({data:(x.data||[]).map(p=>({...p,email:map.get(p.user_id)||null}))});}catch(e){next(e);}}
 async function adminUpdate(req,res,next){try{const id=req.params.id;const old=await supabase.from('admin_profiles').select('*').eq('user_id',id).maybeSingle();if(old.error)throw old.error;if(!old.data)return bad(res,'Admin profile not found',404);const role=req.body.role??old.data.role,status=req.body.status??old.data.status,full_name=String(req.body.full_name??old.data.full_name).slice(0,120);if(!['super_admin','support'].includes(role)||!['active','suspended'].includes(status))return bad(res,'Invalid role or status');if(id===req.admin.id&&status==='suspended')return bad(res,'You cannot suspend your own admin account');const u=await supabase.from('admin_profiles').update({role,status,full_name,updated_at:new Date().toISOString()}).eq('user_id',id).select().single();if(u.error)throw u.error;await audit(req,'admin_profile_update','admin_profile',id,old.data,u.data,req.body.reason);res.json({success:true,profile:u.data});}catch(e){next(e);}}
-module.exports={adminsList,adminUpdate,vendors,vendorDetail,vendorAction,orders,orderDetail,orderAction,customers,customerOrders,customerBlock,disputes,disputeUpdate,settings,updateSettings,settlements,settlementRecord,exportOrders,exportSettlements};
+
+async function studentVerifications(req,res,next){
+ try{
+  if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
+  const status=String(req.query.status||'pending');
+  if(!['pending','approved','rejected'].includes(status))return bad(res,'Invalid verification status');
+  const {page,limit,from,to}=pageArgs(req);
+  const x=await supabase.from('student_verifications').select('user_id,full_name,campus,matriculation_number,document_path,status,rejection_reason,submitted_at,reviewed_at',{count:'exact'}).eq('status',status).order('submitted_at',{ascending:true}).range(from,to);
+  if(x.error)throw x.error;
+  res.json({data:x.data||[],total:x.count||0,page,limit});
+ }catch(e){next(e);}
+}
+async function studentVerificationDocument(req,res,next){
+ try{
+  if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
+  const x=await supabase.from('student_verifications').select('document_path').eq('user_id',req.params.id).maybeSingle();
+  if(x.error)throw x.error;if(!x.data)return bad(res,'Student verification not found',404);
+  const signed=await supabase.storage.from('student-id-documents').createSignedUrl(x.data.document_path,120);
+  if(signed.error)throw signed.error;
+  res.json({signed_url:signed.data.signedUrl,expires_in:120});
+ }catch(e){next(e);}
+}
+async function studentVerificationReview(req,res,next){
+ try{
+  if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
+  const id=req.params.id,status=req.body.status;
+  if(!/^[0-9a-f-]{36}$/i.test(id))return bad(res,'Invalid customer ID');
+  if(!['approved','rejected'].includes(status))return bad(res,'Status must be approved or rejected');
+  const reason=status==='rejected'?String(req.body.rejection_reason||'').trim().slice(0,500):null;
+  if(status==='rejected'&&reason.length<3)return bad(res,'A rejection reason of at least 3 characters is required');
+  const old=await supabase.from('student_verifications').select('*').eq('user_id',id).maybeSingle();
+  if(old.error)throw old.error;if(!old.data)return bad(res,'Student verification not found',404);
+  if(old.data.status!=='pending')return bad(res,'This verification has already been reviewed',409);
+  const patch={status,rejection_reason:reason,reviewed_by:req.admin.id,reviewed_at:new Date().toISOString()};
+  const updated=await supabase.from('student_verifications').update(patch).eq('user_id',id).eq('status','pending').select().single();
+  if(updated.error)throw updated.error;
+  await audit(req,'student_verification_'+status,'student_verification',id,old.data,updated.data,reason);
+  res.json({success:true,verification:updated.data});
+ }catch(e){next(e);}
+}
+\nmodule.exports={studentVerifications,studentVerificationDocument,studentVerificationReview,adminsList,adminUpdate,vendors,vendorDetail,vendorAction,orders,orderDetail,orderAction,customers,customerOrders,customerBlock,disputes,disputeUpdate,settings,updateSettings,settlements,settlementRecord,exportOrders,exportSettlements};
