@@ -74,7 +74,7 @@ async function studentVerificationReview(req,res,next){
   const old=await supabase.from('student_verifications').select('*').eq('user_id',id).maybeSingle();
   if(old.error)throw old.error;if(!old.data)return bad(res,'Student verification not found',404);
   if(old.data.status!=='pending')return bad(res,'This verification has already been reviewed',409);
-  if(!old.data.document_path)return bad(res,'The student ID document is missing. Ask the customer to resubmit before reviewing.',409);
+  if(status==='approved'&&!old.data.document_path)return bad(res,'The student ID document is missing. Reject this submission and ask the customer to resubmit.',409);
   const patch={status,rejection_reason:reason,reviewed_by:req.admin.id,reviewed_at:new Date().toISOString()};
   const updated=await supabase.from('student_verifications').update(patch).eq('user_id',id).eq('status','pending').select().single();
   if(updated.error)throw updated.error;
