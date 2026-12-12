@@ -49,6 +49,23 @@ async function create(req, res, next) {
         if (paymentMethod !== 'cash') return res.status(400).json({ error: 'Only Cash on Pickup is currently available.' });
         if (!/^[0-9a-f-]{36}$/i.test(String(clientOrderId || ''))) return res.status(400).json({ error: 'A valid checkout request ID is required.' });
 
+        // Student identity is a checkout requirement, not a login requirement.
+        // Fail closed if the verification migration has not yet been applied.
+        const { data: studentVerification, error: verificationError } = await supabase
+            .from('student_verifications')
+            .select('status')
+            .eq('user_id', customer.id)
+            .maybeSingle();
+        if (verificationError) {
+            if (verificationError.code === '42P01') {
+                return res.status(503).json({ error: 'Student verification is not configured yet. Please try again later.' });
+            }
+            throw verificationError;
+        }
+        if (!studentVerification || studentVerification.status !== 'approved') {
+            return res.status(403).json({ error: 'Complete MIU student verification and wait for admin approval before placing an order.' });
+        }
+
         const { data: vendor, error: vendorError } = await supabase
             .from('vendors')
             .select('id,verification_status,is_accepting_orders,status,admin_suspended,commission_rate_bps_override')
