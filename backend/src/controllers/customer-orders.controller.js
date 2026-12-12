@@ -57,7 +57,7 @@ async function create(req, res, next) {
             .eq('user_id', customer.id)
             .maybeSingle();
         if (verificationError) {
-            if (verificationError.code === '42P01') {
+            if (['42P01', 'PGRST205'].includes(verificationError.code)) {
                 return res.status(503).json({ error: 'Student verification is not configured yet. Please try again later.' });
             }
             throw verificationError;
