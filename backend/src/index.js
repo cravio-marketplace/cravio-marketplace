@@ -30,6 +30,8 @@ const defaultAllowedOrigins = [
     'https://cravio-marketplace-opal.vercel.app',
     'https://cravio-marketplace-git-main-cravio-marketplace.vercel.app',
     'https://cravio-marketplace-3i3xw7oan-cravio-marketplace.vercel.app',
+    'https://cravio-main-marketplace.vercel.app',
+    'https://cravio-main-marketplace-git-main-cravio-marketplace.vercel.app',
 ];
 
 const configuredOrigins = (process.env.FRONTEND_URL || '')
