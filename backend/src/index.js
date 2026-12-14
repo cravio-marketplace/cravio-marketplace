@@ -17,6 +17,7 @@ const categoriesRoutes = require('./routes/categories');
 const keywordsRoutes = require('./routes/keywords');
 const featuredRoutes = require('./routes/featured');
 const supportRoutes = require('./routes/support');
+const adminRoutes = require('./routes/admin');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -40,11 +41,13 @@ const configuredOrigins = (process.env.FRONTEND_URL || '')
 
 const allowedOrigins = new Set([...defaultAllowedOrigins, ...configuredOrigins]);
 const isCravioVercelOrigin = (origin) =>
-    /^https:\/\/(?:cravio-marketplace|cravio-main-marketplace)(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin);
+    /^https:\/\/cravio-marketplace(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin);
+const isCustomerVercelOrigin = (origin) =>
+    /^https:\/\/cravio-main-marketplace(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(origin);
 
 const corsOptions = {
     origin: (origin, callback) => {
-        if (!origin || allowedOrigins.has(origin) || isCravioVercelOrigin(origin)) {
+        if (!origin || allowedOrigins.has(origin) || isCravioVercelOrigin(origin) || isCustomerVercelOrigin(origin)) {
             return callback(null, true);
         }
         console.warn('[CORS] Blocked origin:', origin);
@@ -74,6 +77,7 @@ app.use('/api/vendor/categories', categoriesRoutes);
 app.use('/api/vendor/keywords', keywordsRoutes);
 app.use('/api/vendor/featured', featuredRoutes);
 app.use('/api/support', supportRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.get('/', (_req, res) => res.json({ message: 'Cravio API running', version: '2.1' }));
 app.get('/health', async (_req, res) => {
