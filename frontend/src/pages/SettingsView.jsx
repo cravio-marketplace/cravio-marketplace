@@ -10,12 +10,10 @@
  */
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { Bell, Edit2, LogOut, Shield, Trash2, Wallet } from 'lucide-react';
+import { Bell, Edit2, LogOut, Shield, Store, Headphones, Wallet } from 'lucide-react';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
 import Toggle from '../components/common/Toggle';
-import ConfirmDialog from '../components/common/ConfirmDialog';
-import Badge from '../components/common/Badge';
 import { formatHoursSummary } from '../components/auth/HoursEditor';
 import EditProfileModal from '../components/vendor/EditProfileModal';
 import ChangePasswordModal from '../components/vendor/ChangePasswordModal';
@@ -26,15 +24,14 @@ const SECTIONS = [
     { id: 'profile', label: 'Profile info', icon: Edit2 },
     { id: 'password', label: 'Password', icon: Shield },
     { id: 'notifications', label: 'Notifications', icon: Bell },
-    { id: 'payout', label: 'Payout', icon: Wallet },
-    { id: 'danger', label: 'Danger zone', icon: Trash2 },
+    { id: 'settlement', label: 'Cash settlement', icon: Wallet },
+    { id: 'support', label: 'Support', icon: Headphones },
 ];
 
 export default function SettingsView() {
     const { vendor, updateVendor, signOut, refreshVendor } = useAuth();
     const [showEdit, setShowEdit] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
-    const [showDelete, setShowDelete] = useState(false);
     const [saving, setSaving] = useState(false);
 
     const onToggleSms = async (next) => {
@@ -101,44 +98,16 @@ export default function SettingsView() {
                     onChange={onToggleSms}
                     disabled={saving}
                 />
-                <Toggle
-                    label="Email digest"
-                    description="Daily summary of sales and pending actions."
-                    checked
-                    onChange={() =>
-                        toast('Email digest will be configurable in a future release.')
-                    }
-                />
+                <p className="text-xs text-gray-500">Email digest preferences are not available yet. SMS order alerts are the only configurable notification in this release.</p>
             </Card>
 
-            <Card id="payout" className="p-5">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h3 className="font-semibold text-gray-900">Payout</h3>
-                        <p className="text-sm text-gray-500">
-                            Connect a bank account so we can send your earnings.
-                        </p>
-                    </div>
-                    <Badge tone="orange">Coming soon</Badge>
-                </div>
-            </Card>
-
-            <Card id="danger" className="p-5 space-y-3">
-                <h3 className="font-semibold text-red-600">Danger zone</h3>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <p className="text-sm text-gray-500">
-                        Deleting your account is permanent — all menu items and order history will be removed.
-                    </p>
-                    <Button variant="danger" onClick={() => setShowDelete(true)}>
-                        <Trash2 size={14} /> Delete account
-                    </Button>
-                </div>
-                <Button variant="ghost" onClick={signOut}>
-                    <LogOut size={14} /> Logout
-                </Button>
-            </Card>
-
-            {showEdit && (
+<Card id="settlement" className="p-5 space-y-3">
+<div className="flex items-center gap-3"><Wallet size={18} className="text-brand-orange" /><div><h3 className="font-semibold text-gray-900">Cash on Pickup settlement</h3><p className="text-sm text-gray-500">Cash on Pickup is the active launch payment method. Vendors collect the displayed order total from customers. Cravio service fees and applicable commission remain payable through the platform settlement process.</p></div></div>
+<p className="text-xs text-gray-500">Bank payouts and online payment processing are not enabled. Contact Cravio support for settlement questions or an account balance review.</p>
+</Card>
+<Card id="verification" className="p-5 space-y-2"><div className="flex items-center gap-3"><Store size={18} className="text-brand-orange" /><h3 className="font-semibold text-gray-900">Business verification</h3></div><p className="text-sm text-gray-600">Current status: <strong className="capitalize">{String(vendor?.verification_status || "not available").replaceAll("_", " ")}</strong></p><p className="text-xs text-gray-500">Your ability to accept orders depends on your approval and account status.</p></Card>
+<Card id="support" className="p-5 space-y-2"><h3 className="font-semibold text-gray-900">Need help?</h3><p className="text-sm text-gray-500">Create a support ticket for order, menu, account or settlement issues.</p><Button variant="secondary" onClick={() => { window.location.href = "/support"; }}>Open support</Button></Card>
+<Card id="account" className="p-5 space-y-3"><h3 className="font-semibold text-gray-900">Account access</h3><p className="text-sm text-gray-500">Sign out of this vendor account on this device. Account deletion is not available as a self-service action because active orders and settlement records may need to be retained.</p><Button variant="ghost" onClick={signOut}><LogOut size={14} /> Logout</Button></Card>            {showEdit && (
                 <EditProfileModal
                     vendor={vendor}
                     onClose={() => setShowEdit(false)}
@@ -154,20 +123,6 @@ export default function SettingsView() {
             {showPassword && (
                 <ChangePasswordModal onClose={() => setShowPassword(false)} />
             )}
-            <ConfirmDialog
-                open={showDelete}
-                title="Delete your account?"
-                message="This is permanent. All your menu items, categories, and order history will be erased."
-                confirmText="Yes, delete"
-                danger
-                onClose={() => setShowDelete(false)}
-                onConfirm={() => {
-                    setShowDelete(false);
-                    toast(
-                        'Account deletion is queued — an admin will reach out within 24h.'
-                    );
-                }}
-            />
         </div>
     );
 }
