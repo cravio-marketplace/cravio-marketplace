@@ -112,4 +112,44 @@ async function dashboard(req, res) {
     });
 }
 
-module.exports = { getMe, updateProfile, updateStatus, togglePause, toggleSms, changePassword, dashboard };
+
+async function settlementSummary(req, res) {
+    try {
+        const { data: orders, error: ordersError } = await supabase
+            .from('orders')
+            .select('id,service_fee,commission_amount,settlement_due_at')
+            .eq('vendor_id', req.vendor.id)
+            .eq('payment_method', 'cash')
+            .eq('status', 'completed');
+        if (ordersError) throw ordersError;
+        const rows = orders || [];
+        const ids = rows.map((order) => order.id);
+        let lines = [];
+        if (ids.length) {
+            const { data, error } = await supabase
+                .from('vendor_settlement_lines')
+                .select('order_id,amount_kobo')
+                .in('order_id', ids);
+            if (error) throw error;
+            lines = data || [];
+        }
+        const settledByOrder = new Map();
+        for (const line of lines) {
+            settledByOrder.set(line.order_id, (settledByOrder.get(line.order_id) || 0) + Number(line.amount_kobo || 0));
+        }
+        const now = Date.now();
+        let outstanding = 0;
+        let overdue = 0;
+        for (const order of rows) {
+            const due = Math.max(0, Number(order.service_fee || 0) + Number(order.commission_amount || 0) - (settledByOrder.get(order.id) || 0));
+            outstanding += due;
+            if (due > 0 && order.settlement_due_at && new Date(order.settlement_due_at).getTime() < now) overdue += due;
+        }
+        return res.json({ success: true, currency_unit: 'kobo', outstanding_kobo: outstanding, overdue_kobo: overdue, completed_cash_orders: rows.length });
+    } catch (error) {
+        console.error('Vendor settlement summary failed:', error);
+        return res.status(500).json({ error: 'Unable to load settlement balance right now.' });
+    }
+}
+
+module.exports = { getMe, updateProfile, updateStatus, togglePause, toggleSms, changePassword, dashboard, settlementSummary };
