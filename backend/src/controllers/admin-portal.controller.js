@@ -110,12 +110,15 @@ async function studentVerificationDeleteDocument(req,res,next){
  }catch(e){next(e);}
 }
 
+
 async function staffVerifications(req,res,next){
  try{
   if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
   const status=String(req.query.status||'pending');
   if(!['pending','approved','rejected'].includes(status))return bad(res,'Invalid verification status');
   const {page,limit,from,to}=pageArgs(req);
+  const x=await supabase.from('staff_verifications').select('user_id,full_name,campus,staff_number,department,job_title,document_path,status,rejection_reason,submitted_at,reviewed_at',{count:'exact'}).eq('status',status).order('submitted_at',{ascending:true}).range(from,to);
+  if(x.error){if(['42P01','PGRST205'].includes(x.error.code))return bad(res,'Staff verification is not configured yet. Apply the staff verification migration.',503);throw x.error;}
   const x=await supabase.from('staff_verifications').select('user_id,full_name,campus,staff_id_number,department,document_path,status,rejection_reason,submitted_at,reviewed_at',{count:'exact'}).eq('status',status).order('submitted_at',{ascending:true}).range(from,to);
   if(x.error)throw x.error;
   res.json({data:x.data||[],total:x.count||0,page,limit});
@@ -125,6 +128,8 @@ async function staffVerificationDocument(req,res,next){
  try{
   if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
   const x=await supabase.from('staff_verifications').select('document_path').eq('user_id',req.params.id).maybeSingle();
+  if(x.error){if(['42P01','PGRST205'].includes(x.error.code))return bad(res,'Staff verification is not configured yet.',503);throw x.error;}
+  if(!x.data||!x.data.document_path)return bad(res,'Staff ID document is no longer available',404);
   if(x.error)throw x.error;if(!x.data||!x.data.document_path)return bad(res,'Staff ID document is no longer available',404);
   const signed=await supabase.storage.from('staff-id-documents').createSignedUrl(x.data.document_path,120);
   if(signed.error)throw signed.error;
@@ -135,11 +140,16 @@ async function staffVerificationReview(req,res,next){
  try{
   if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
   const id=req.params.id,status=req.body.status;
+  if(!/^[0-9a-f-]{36}$/i.test(id))return bad(res,'Invalid account ID');
   if(!/^[0-9a-f-]{36}$/i.test(id))return bad(res,'Invalid customer ID');
   if(!['approved','rejected'].includes(status))return bad(res,'Status must be approved or rejected');
   const reason=status==='rejected'?String(req.body.rejection_reason||'').trim().slice(0,500):null;
   if(status==='rejected'&&reason.length<3)return bad(res,'A rejection reason of at least 3 characters is required');
   const old=await supabase.from('staff_verifications').select('*').eq('user_id',id).maybeSingle();
+  if(old.error){if(['42P01','PGRST205'].includes(old.error.code))return bad(res,'Staff verification is not configured yet.',503);throw old.error;}
+  if(!old.data)return bad(res,'Staff verification not found',404);
+  if(old.data.status!=='pending')return bad(res,'This verification has already been reviewed',409);
+  if(status==='approved'&&!old.data.document_path)return bad(res,'The staff ID document is missing. Reject this submission and ask the staff member to resubmit.',409);
   if(old.error)throw old.error;if(!old.data)return bad(res,'Staff verification not found',404);
   if(old.data.status!=='pending')return bad(res,'This verification has already been reviewed',409);
   if(status==='approved'&&!old.data.document_path)return bad(res,'The staff ID document is missing. Reject this submission and ask the customer to resubmit.',409);
@@ -164,6 +174,10 @@ async function staffVerificationDeleteDocument(req,res,next){
  try{
   if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);
   const id=req.params.id;
+  if(!/^[0-9a-f-]{36}$/i.test(id))return bad(res,'Invalid account ID');
+  const old=await supabase.from('staff_verifications').select('document_path,status').eq('user_id',id).maybeSingle();
+  if(old.error){if(['42P01','PGRST205'].includes(old.error.code))return bad(res,'Staff verification is not configured yet.',503);throw old.error;}
+  if(!old.data)return bad(res,'Staff verification not found',404);
   if(!/^[0-9a-f-]{36}$/i.test(id))return bad(res,'Invalid customer ID');
   const old=await supabase.from('staff_verifications').select('document_path,status').eq('user_id',id).maybeSingle();
   if(old.error)throw old.error;if(!old.data)return bad(res,'Staff verification not found',404);
