@@ -13,7 +13,7 @@
  */
 import { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import * as authApi from '../api/auth';
-import supabase from '../api/supabaseClient';
+import supabase, { getStoredItem, setStoredItem, removeStoredItem, setRememberMe } from '../api/supabaseClient';
 import * as vendorApi from '../api/vendor';
 import { NETWORK_ERROR_MESSAGE } from '../api/client';
 
@@ -28,23 +28,23 @@ let lastRefreshTimestamp = 0;
 export function AuthProvider({ children }) {
     const [vendor, setVendor] = useState(() => {
         try {
-            const raw = localStorage.getItem(VENDOR_KEY);
+            const raw = getStoredItem(VENDOR_KEY);
             return raw ? JSON.parse(raw) : null;
         } catch {
             return null;
         }
     });
-    const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || null);
+    const [token, setToken] = useState(() => getStoredItem(TOKEN_KEY) || null);
 
     // PERSISTENCE: Sync state to localStorage
     useEffect(() => {
-        if (token) localStorage.setItem(TOKEN_KEY, token);
-        else localStorage.removeItem(TOKEN_KEY);
+        if (token) setStoredItem(TOKEN_KEY, token);
+        else removeStoredItem(TOKEN_KEY);
     }, [token]);
 
     useEffect(() => {
-        if (vendor) localStorage.setItem(VENDOR_KEY, JSON.stringify(vendor));
-        else localStorage.removeItem(VENDOR_KEY);
+        if (vendor) setStoredItem(VENDOR_KEY, JSON.stringify(vendor));
+        else removeStoredItem(VENDOR_KEY);
     }, [vendor]);
 
     const refreshVendor = useCallback(async () => {
@@ -65,14 +65,14 @@ export function AuthProvider({ children }) {
                 return next;
             }
             // If no vendor found but we have a token, we are in a broken state
-            localStorage.removeItem(TOKEN_KEY);
-            localStorage.removeItem(VENDOR_KEY);
+            removeStoredItem(TOKEN_KEY);
+            removeStoredItem(VENDOR_KEY);
             setToken(null);
             setVendor(null);
         } catch (err) {
             if (err?.response?.status === 401 || err?.response?.status === 403) {
-                localStorage.removeItem(TOKEN_KEY);
-                localStorage.removeItem(VENDOR_KEY);
+                removeStoredItem(TOKEN_KEY);
+                removeStoredItem(VENDOR_KEY);
                 setToken(null);
                 setVendor(null);
             }
@@ -124,16 +124,18 @@ export function AuthProvider({ children }) {
 
             async signIn(payload) {
                 try {
+                    const { rememberMe = false, ...credentials } = payload || {};
                     // NUCLEAR OPTION: Clear all existing Supabase sessions
                     // before attempting a new login. This prevents Account A survival.
                     await supabase.auth.signOut();
-                    localStorage.removeItem(TOKEN_KEY);
-                    localStorage.removeItem(VENDOR_KEY);
+                    removeStoredItem(TOKEN_KEY);
+                    removeStoredItem(VENDOR_KEY);
+                    setRememberMe(rememberMe);
 
-                    const { data } = await authApi.login(payload);
+                    const { data } = await authApi.login(credentials);
 
                     // 1. Sync the browser Supabase client FIRST
-                    const { data: sessionData, error: sessionError } = await supabase.auth.setSession({
+                    const { error: sessionError } = await supabase.auth.setSession({
                         access_token: data.token,
                         refresh_token: data.refresh_token,
                     });
@@ -143,8 +145,8 @@ export function AuthProvider({ children }) {
                     }
 
                     // 2. Update LocalStorage
-                    localStorage.setItem(TOKEN_KEY, data.token);
-                    localStorage.setItem(VENDOR_KEY, JSON.stringify(data.vendor));
+                    setStoredItem(TOKEN_KEY, data.token);
+                    setStoredItem(VENDOR_KEY, JSON.stringify(data.vendor));
 
                     // 3. Update React state
                     setToken(data.token);
@@ -180,8 +182,8 @@ export function AuthProvider({ children }) {
                 } catch {
                     // best-effort
                 } finally {
-                    localStorage.removeItem(TOKEN_KEY);
-                    localStorage.removeItem(VENDOR_KEY);
+                    removeStoredItem(TOKEN_KEY);
+                    removeStoredItem(VENDOR_KEY);
                     setToken(null);
                     setVendor(null);
                 }

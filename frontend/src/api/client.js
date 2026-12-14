@@ -5,6 +5,7 @@
  * uses VITE_API_URL when configured, otherwise the Render API.
  */
 import axios from 'axios';
+import { getStoredItem } from './supabaseClient';
 
 const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
 
@@ -18,7 +19,7 @@ const API = axios.create({
 });
 
 API.interceptors.request.use((config) => {
-    const token = localStorage.getItem('token');
+    const token = getStoredItem('token');
     if (token) config.headers.Authorization = `Bearer ${token}`;
     return config;
 });
