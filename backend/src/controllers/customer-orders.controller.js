@@ -102,7 +102,7 @@ async function create(req, res, next) {
             p_student_phone: cleanText(studentPhone, 24),
             p_pickup_point: cleanText(pickupPoint, 160),
             p_pickup_instructions: cleanText(pickupInstructions, 500),
-            p_items: [...quantities.entries()].map(([menu_item_id, quantity]) => ({ menu_item_id, quantity })),
+            p_items: [...quantities.entries()].map(([menu_item_id, line]) => ({ menu_item_id, quantity: line.quantity, special_instructions: line.special_instructions })),
             p_service_fee_rate_bps: settings.service_fee_rate_bps,
             p_service_fee_min_kobo: settings.service_fee_min_kobo,
             p_service_fee_max_kobo: settings.service_fee_max_kobo,
