@@ -8,6 +8,7 @@ const {
     toggleSms,
     changePassword,
     dashboard,
+    settlementSummary,
 } = require('../controllers/vendor.controller');
 
 router.get('/me', verifyVendor, getMe);
@@ -17,5 +18,6 @@ router.patch('/toggle-pause', verifyVendor, togglePause);
 router.patch('/toggle-sms', verifyVendor, toggleSms);
 router.post('/change-password', verifyVendor, changePassword);
 router.get('/dashboard', verifyVendor, dashboard);
+router.get('/settlements/summary', verifyVendor, settlementSummary);
 
 module.exports = router;

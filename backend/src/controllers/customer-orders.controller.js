@@ -51,19 +51,21 @@ async function create(req, res, next) {
 
         // Student identity is a checkout requirement, not a login requirement.
         // Fail closed if the verification migration has not yet been applied.
-        const { data: studentVerification, error: verificationError } = await supabase
-            .from('student_verifications')
-            .select('status')
-            .eq('user_id', customer.id)
-            .maybeSingle();
-        if (verificationError) {
-            if (['42P01', 'PGRST205'].includes(verificationError.code)) {
+        const { data: studentVerification, error: studentVerificationError } = await supabase
+            .from('student_verifications').select('status').eq('user_id', customer.id).maybeSingle();
+        if (studentVerificationError) {
+            if (['42P01', 'PGRST205'].includes(studentVerificationError.code)) {
                 return res.status(503).json({ error: 'Student verification is not configured yet. Please try again later.' });
             }
-            throw verificationError;
+            throw studentVerificationError;
         }
-        if (!studentVerification || studentVerification.status !== 'approved') {
-            return res.status(403).json({ error: 'Complete MIU student verification and wait for admin approval before placing an order.' });
+        const { data: staffVerification, error: staffVerificationError } = await supabase
+            .from('staff_verifications').select('status').eq('user_id', customer.id).maybeSingle();
+        if (staffVerificationError && !['42P01', 'PGRST205'].includes(staffVerificationError.code)) throw staffVerificationError;
+        const approvedIdentity = studentVerification?.status === 'approved'
+            || (!staffVerificationError && staffVerification?.status === 'approved');
+        if (!approvedIdentity) {
+            return res.status(403).json({ error: 'Complete MIU student or staff verification and wait for admin approval before placing an order.' });
         }
 
         const { data: vendor, error: vendorError } = await supabase
@@ -102,7 +104,7 @@ async function create(req, res, next) {
             p_student_phone: cleanText(studentPhone, 24),
             p_pickup_point: cleanText(pickupPoint, 160),
             p_pickup_instructions: cleanText(pickupInstructions, 500),
-            p_items: [...quantities.entries()].map(([menu_item_id, quantity]) => ({ menu_item_id, quantity })),
+            p_items: [...quantities.entries()].map(([menu_item_id, line]) => ({ menu_item_id, quantity: line.quantity, special_instructions: line.special_instructions })),
             p_service_fee_rate_bps: settings.service_fee_rate_bps,
             p_service_fee_min_kobo: settings.service_fee_min_kobo,
             p_service_fee_max_kobo: settings.service_fee_max_kobo,
@@ -174,9 +176,12 @@ async function createReview(req,res,next){
   const order=await supabase.from('orders').select('id,vendor_id,customer_id,status').eq('id',orderId).eq('customer_id',req.customer.id).maybeSingle();
   if(order.error)throw order.error;if(!order.data)return res.status(404).json({error:'Order not found.'});
   if(order.data.status!=='completed')return res.status(409).json({error:'You can review a vendor only after the order is completed.'});
-  const verification=await supabase.from('student_verifications').select('status').eq('user_id',req.customer.id).maybeSingle();
-  if(verification.error){if(['42P01','PGRST205'].includes(verification.error.code))return res.status(503).json({error:'Student verification is not configured yet.'});throw verification.error;}
-  if(verification.data?.status!=='approved')return res.status(403).json({error:'Approved MIU student verification is required to submit a review.'});
+  const studentVerification=await supabase.from('student_verifications').select('status').eq('user_id',req.customer.id).maybeSingle();
+  if(studentVerification.error){if(['42P01','PGRST205'].includes(studentVerification.error.code))return res.status(503).json({error:'Student verification is not configured yet.'});throw studentVerification.error;}
+  const staffVerification=await supabase.from('staff_verifications').select('status').eq('user_id',req.customer.id).maybeSingle();
+  if(staffVerification.error&&!['42P01','PGRST205'].includes(staffVerification.error.code))throw staffVerification.error;
+  const approvedIdentity=studentVerification.data?.status==='approved'||(!staffVerification.error&&staffVerification.data?.status==='approved');
+  if(!approvedIdentity)return res.status(403).json({error:'Approved MIU student or staff verification is required to submit a review.'});
   const inserted=await supabase.from('vendor_reviews').insert({
    order_id:orderId,vendor_id:order.data.vendor_id,customer_id:req.customer.id,rating,comment,status:'published'
   }).select('id,order_id,vendor_id,rating,comment,status,created_at').single();
