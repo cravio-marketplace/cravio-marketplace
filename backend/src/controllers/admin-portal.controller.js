@@ -77,6 +77,16 @@ async function staffVerificationReview(req,res,next){
   if(old.error)throw old.error;if(!old.data)return bad(res,'Staff verification not found',404);
   if(old.data.status!=='pending')return bad(res,'This verification has already been reviewed',409);
   if(status==='approved'&&!old.data.document_path)return bad(res,'The staff ID document is missing. Reject this submission and ask the staff member to resubmit.',409);
+  if(status==='approved'){
+   const other=await supabase.from('student_verifications').select('status').eq('user_id',id).maybeSingle();
+   if(other.error)throw other.error;
+   if(other.data&&['pending','approved'].includes(other.data.status))return bad(res,'Resolve the customer’s student verification before approving this staff identity.',409);
+   const auth=await supabase.auth.admin.getUserById(id);
+   if(auth.error||!auth.data?.user)throw auth.error||new Error('Unable to load the customer auth profile.');
+   const metadata={...(auth.data.user.app_metadata||{}),account_type:'staff'};
+   const saved=await supabase.auth.admin.updateUserById(id,{app_metadata:metadata});
+   if(saved.error)throw saved.error;
+  }
   const patch={status,rejection_reason:reason,reviewed_by:req.admin.id,reviewed_at:new Date().toISOString()};
   const updated=await supabase.from('staff_verifications').update(patch).eq('user_id',id).eq('status','pending').select().single();
   if(updated.error)throw updated.error;
@@ -145,6 +155,16 @@ async function studentVerificationReview(req,res,next){
   if(old.error)throw old.error;if(!old.data)return bad(res,'Student verification not found',404);
   if(old.data.status!=='pending')return bad(res,'This verification has already been reviewed',409);
   if(status==='approved'&&!old.data.document_path)return bad(res,'The student ID document is missing. Reject this submission and ask the customer to resubmit.',409);
+  if(status==='approved'){
+   const other=await supabase.from('staff_verifications').select('status').eq('user_id',id).maybeSingle();
+   if(other.error)throw other.error;
+   if(other.data&&['pending','approved'].includes(other.data.status))return bad(res,'Resolve the customer’s staff verification before approving this student identity.',409);
+   const auth=await supabase.auth.admin.getUserById(id);
+   if(auth.error||!auth.data?.user)throw auth.error||new Error('Unable to load the customer auth profile.');
+   const metadata={...(auth.data.user.app_metadata||{}),account_type:'student'};
+   const saved=await supabase.auth.admin.updateUserById(id,{app_metadata:metadata});
+   if(saved.error)throw saved.error;
+  }
   const patch={status,rejection_reason:reason,reviewed_by:req.admin.id,reviewed_at:new Date().toISOString()};
   const updated=await supabase.from('student_verifications').update(patch).eq('user_id',id).eq('status','pending').select().single();
   if(updated.error)throw updated.error;
