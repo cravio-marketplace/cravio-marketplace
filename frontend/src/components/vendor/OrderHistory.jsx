@@ -2,7 +2,7 @@
  * OrderHistory — paginated list of completed orders with date filters and
  * CSV export. Lives under the orders view as a "view all" deep-dive.
  */
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Download, Filter } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { fetchOrders } from '../../api/orders';
@@ -37,12 +37,12 @@ export default function OrderHistory() {
     const [to, setTo] = useState('');
     const [status, setStatus] = useState('');
 
-    const load = async () => {
+    const load = useCallback(async () => {
         setLoading(true);
         try {
             const params = {};
             if (from) params.from = new Date(from).toISOString();
-            if (to) params.to = new Date(to).toISOString();
+            if (to) params.to = new Date(`${to}T23:59:59.999`).toISOString();
             if (status) params.status = status;
             const { data } = await fetchOrders(params);
             setOrders(data.orders || []);
@@ -51,7 +51,11 @@ export default function OrderHistory() {
         } finally {
             setLoading(false);
         }
-    };
+    }, [from, to, status]);
+
+    useEffect(() => {
+        load();
+    }, [load]);
 
     const exportCsv = async () => {
         try {
