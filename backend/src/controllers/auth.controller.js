@@ -49,6 +49,14 @@ async function login(req, res) {
         return res.status(403).json({ error: 'Not a registered vendor' });
     }
 
+    if (vendor.admin_suspended === true) {
+        return res.status(403).json({
+            error: 'This vendor account has been suspended. Please contact Cravio support.',
+            code: 'VENDOR_SUSPENDED',
+            verification_status: vendor.verification_status,
+        });
+    }
+
     if (vendor.verification_status === 'pending') {
         return res.status(403).json({
             error: 'Your account is pending verification. Please check your email.',
