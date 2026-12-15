@@ -35,7 +35,7 @@ export default function AnalyticsView({ orders = [], menu = [] }) {
     // Vendor sales are the item subtotal. total_price also includes the
     // customer service fee, which is collected on Cravio's behalf.
     const revenue = completed.reduce((sum, o) => {
-        const subtotal = Number(o.subtotal_price);
+        const subtotal = o.subtotal_price == null ? NaN : Number(o.subtotal_price);
         if (Number.isFinite(subtotal)) return sum + subtotal;
         const total = Number(o.total_price) || 0;
         return sum + Math.max(0, total - (Number(o.service_fee) || 0));
