@@ -42,6 +42,16 @@ const verifyVendor = async (req, res, next) => {
         return res.status(403).json({ error: 'Not a registered vendor' });
     }
 
+    // Admin suspension is an independent access-control state. An accepted
+    // vendor must not retain access to protected vendor APIs while suspended.
+    if (vendor.admin_suspended === true) {
+        return res.status(403).json({
+            error: 'This vendor account has been suspended. Please contact Cravio support.',
+            code: 'VENDOR_SUSPENDED',
+            verification_status: vendor.verification_status,
+        });
+    }
+
     // Verify account is approved/accepted
     if (vendor.verification_status !== 'accepted') {
         return res.status(403).json({
