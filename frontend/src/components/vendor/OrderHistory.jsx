@@ -55,7 +55,9 @@ export default function OrderHistory() {
 
     useEffect(() => {
         load();
-    }, [load]);
+        // Load once on entry; subsequent filter changes apply when the vendor clicks Apply.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const exportCsv = async () => {
         try {
