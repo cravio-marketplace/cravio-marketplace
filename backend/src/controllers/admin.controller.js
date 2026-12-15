@@ -58,27 +58,37 @@ async function getVendorSettlementSummary(req, res, next) {
 
         const start = new Date(periodStart).toISOString();
         const end = new Date(periodEnd).toISOString();
-        const { data: orders, error: ordersError } = await supabase
-            .from('orders')
-            .select('id,total_price,service_fee,commission_amount,completed_at,settlement_due_at')
-            .eq('vendor_id', vendorId)
-            .eq('payment_method', 'cash')
-            .eq('status', 'completed')
-            .gte('completed_at', start)
-            .lt('completed_at', end)
-            .order('completed_at', { ascending: true });
+        const orders = [];
+        for (let offset = 0; ; offset += 1000) {
+            const batch = await supabase
+                .from('orders')
+                .select('id,total_price,service_fee,commission_amount,completed_at,settlement_due_at')
+                .eq('vendor_id', vendorId)
+                .eq('payment_method', 'cash')
+                .eq('status', 'completed')
+                .gte('completed_at', start)
+                .lt('completed_at', end)
+                .order('completed_at', { ascending: true })
+                .range(offset, offset + 999);
+            if (batch.error) throw batch.error;
+            orders.push(...(batch.data || []));
+            if (!batch.data || batch.data.length < 1000) break;
+        }
 
-        if (ordersError) throw ordersError;
-
-        const orderIds = (orders || []).map((order) => order.id);
-        let settlementLines = [];
-        if (orderIds.length) {
-            const { data, error } = await supabase
-                .from('vendor_settlement_lines')
-                .select('order_id,amount_kobo')
-                .in('order_id', orderIds);
-            if (error) throw error;
-            settlementLines = data || [];
+        const orderIds = orders.map((order) => order.id);
+        const settlementLines = [];
+        for (let index = 0; index < orderIds.length; index += 200) {
+            const chunk = orderIds.slice(index, index + 200);
+            for (let offset = 0; ; offset += 1000) {
+                const batch = await supabase
+                    .from('vendor_settlement_lines')
+                    .select('order_id,amount_kobo')
+                    .in('order_id', chunk)
+                    .range(offset, offset + 999);
+                if (batch.error) throw batch.error;
+                settlementLines.push(...(batch.data || []));
+                if (!batch.data || batch.data.length < 1000) break;
+            }
         }
 
         const settledByOrder = new Map();
