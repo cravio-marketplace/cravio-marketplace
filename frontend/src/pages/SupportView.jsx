@@ -6,8 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Headphones, Plus, X } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
+import { Plus, X } from 'lucide-react';
 import Card from '../components/common/Card';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
@@ -20,7 +19,7 @@ import { SUPPORT_CATEGORIES, SUPPORT_STATUSES } from '../utils/constants';
 import { formatDate } from '../utils/formatters';
 
 export default function SupportView() {
-    const { vendor } = useAuth();
+    const supportEmail = 'craviomarketplace@gmail.com';
     const [tickets, setTickets] = useState([]);
     const [loading, setLoading] = useState(true);
     const [showForm, setShowForm] = useState(false);
@@ -45,14 +44,20 @@ export default function SupportView() {
 
     const submit = async (e) => {
         e.preventDefault();
-        if (!form.subject || !form.message) {
+        const subject = form.subject.trim();
+        const message = form.message.trim();
+        if (!subject || !message) {
             toast.error('Add a subject and a message');
+            return;
+        }
+        if (subject.length > 120 || message.length > 5000) {
+            toast.error('Subject must be 120 characters or fewer and message 5,000 characters or fewer');
             return;
         }
         setSubmitting(true);
         try {
-            await createTicket(form);
-            toast.success('Ticket sent — we will reply within 24h');
+            await createTicket({ ...form, subject, message });
+            toast.success('Support ticket submitted');
             setForm({ subject: '', message: '', category: 'Technical Issue' });
             setShowForm(false);
             load();
@@ -69,7 +74,10 @@ export default function SupportView() {
                 <div>
                     <h2 className="text-xl font-bold text-gray-900">Support</h2>
                     <p className="text-sm text-gray-500">
-                        Reach out to the Cravio team — we usually reply within 24h.
+                        Submit a support ticket and track its status here. Response times may vary.
+                    </p>
+                    <p className="mt-1 text-sm text-gray-500">
+                        You can also email <a className="font-medium text-brand-orange-700 underline" href={`mailto:${supportEmail}`}>{supportEmail}</a>.
                     </p>
                 </div>
                 <Button onClick={() => setShowForm((v) => !v)}>
@@ -93,6 +101,7 @@ export default function SupportView() {
                             value={form.subject}
                             onChange={(e) => setForm({ ...form, subject: e.target.value })}
                             placeholder="Briefly describe the issue"
+                            maxLength={120}
                         />
                         <Select
                             label="Category"
@@ -106,9 +115,10 @@ export default function SupportView() {
                             onChange={(e) => setForm({ ...form, message: e.target.value })}
                             placeholder="Tell us what's happening…"
                             rows={5}
+                            maxLength={5000}
                         />
                         <div className="flex justify-end gap-2">
-                            <Button variant="ghost" type="button" onClick={() => setShowForm(false)}>
+                            <Button variant="ghost" type="button" disabled={submitting} onClick={() => setShowForm(false)}>
                                 Cancel
                             </Button>
                             <Button type="submit" loading={submitting}>
@@ -120,7 +130,7 @@ export default function SupportView() {
             )}
 
             {loading ? (
-                <Card className="p-6 text-center text-gray-500">Loading…</Card>
+                <Card className="p-6 text-center text-gray-500" role="status">Loading support tickets…</Card>
             ) : tickets.length === 0 ? (
                 <Card className="p-6">
                     <EmptyState
