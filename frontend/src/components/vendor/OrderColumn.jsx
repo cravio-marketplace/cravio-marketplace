@@ -2,7 +2,8 @@
  * Order column — one of the 4 columns (pending/accepted/ready/completed)
  * on the orders view. Shows count, preview list, and a "View all" link.
  */
-import { CheckCircle, Clock, Flame, Package } from 'lucide-react';
+import { useState } from 'react';
+import { CheckCircle, Clock, Flame, Package, ChevronDown, ChevronUp } from 'lucide-react';
 import Card from '../common/Card';
 import Badge from '../common/Badge';
 import EmptyState from '../common/EmptyState';
@@ -35,10 +36,11 @@ const COLUMN_DEFS = {
     },
 };
 
-export default function OrderColumn({ status, orders, onAction, onViewDetail, onViewAll }) {
+export default function OrderColumn({ status, orders, onAction, onViewDetail }) {
+    const [expanded, setExpanded] = useState(false);
     const def = COLUMN_DEFS[status];
     const Icon = def.icon;
-    const visible = orders.slice(0, 3);
+    const visible = expanded ? orders : orders.slice(0, 3);
 
     return (
         <Card className="p-4 flex flex-col min-h-[300px]">
@@ -50,12 +52,15 @@ export default function OrderColumn({ status, orders, onAction, onViewDetail, on
                     <h3 className="font-semibold text-gray-900">{def.title}</h3>
                     <Badge tone={def.tone}>{orders.length}</Badge>
                 </div>
-                {orders.length > visible.length && (
+                {orders.length > 3 && (
                     <button
-                        onClick={onViewAll}
-                        className="text-xs font-medium text-brand-orange-500 hover:underline"
+                        type="button"
+                        onClick={() => setExpanded((value) => !value)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-brand-orange-500 hover:underline"
+                        aria-expanded={expanded}
                     >
-                        View all
+                        {expanded ? 'Show less' : `Show all ${orders.length}`}
+                        {expanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                     </button>
                 )}
             </div>
