@@ -122,6 +122,6 @@ test('unexpected database errors are propagated', async () => {
             id: 'customer-1',
             app_metadata: { account_type: 'student' },
         }),
-        /permission denied/,
+        (error) => error?.code === '42501' && error?.message === 'permission denied',
     );
 });
