@@ -179,6 +179,7 @@ CREATE OR REPLACE FUNCTION public.apply_flutterwave_payment(
   p_attempt_id uuid,
   p_transaction_id bigint,
   p_gateway_fee_kobo bigint,
+  p_provider_paid_at timestamptz,
   p_provider_payload jsonb
 )
 RETURNS jsonb
@@ -225,7 +226,8 @@ BEGIN
 
   IF v_order.payment_status = 'paid'
      OR v_order.status IN ('cancelled','rejected','unfulfilled')
-     OR (v_order.payment_expires_at IS NOT NULL AND v_order.payment_expires_at <= now()) THEN
+     OR (v_order.payment_expires_at IS NOT NULL AND v_order.payment_expires_at <= now()
+         AND (p_provider_paid_at IS NULL OR p_provider_paid_at > v_order.payment_expires_at)) THEN
     UPDATE public.payment_attempts
     SET transaction_id = p_transaction_id,
         status = CASE WHEN v_order.payment_status = 'paid' THEN 'duplicate_payment' ELSE 'late_payment' END,
@@ -276,8 +278,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.apply_flutterwave_payment(uuid, bigint, bigint, jsonb) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.apply_flutterwave_payment(uuid, bigint, bigint, jsonb) TO service_role;
+REVOKE ALL ON FUNCTION public.apply_flutterwave_payment(uuid, bigint, bigint, timestamptz, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.apply_flutterwave_payment(uuid, bigint, bigint, timestamptz, jsonb) TO service_role;
 
 -- Restore tracked inventory and expire only an unpaid pending online order.
 -- The API must first verify every payment reference with Flutterwave; if provider
