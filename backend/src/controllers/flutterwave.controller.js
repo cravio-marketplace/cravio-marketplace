@@ -34,6 +34,7 @@ async function applyVerifiedTransaction(attempt, providerResponse) {
         p_attempt_id: attempt.id,
         p_transaction_id: transactionId,
         p_gateway_fee_kobo: flutterwave.gatewayFeeToKobo(data),
+        p_provider_paid_at: data.created_at && Number.isFinite(Date.parse(data.created_at)) ? new Date(data.created_at).toISOString() : null,
         p_provider_payload: data,
     });
     if (error) throw error;
