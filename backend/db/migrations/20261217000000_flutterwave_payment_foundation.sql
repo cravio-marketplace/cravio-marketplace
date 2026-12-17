@@ -256,8 +256,8 @@ BEGIN
     RAISE EXCEPTION 'Order not found.' USING ERRCODE = 'P0002';
   END IF;
 
-  IF v_attempt.status = 'paid' AND v_attempt.transaction_id = p_transaction_id THEN
-    RETURN jsonb_build_object('status','paid','duplicate',true,'order_id',v_order.id);
+  IF v_attempt.status IN ('paid','refunded') AND v_attempt.transaction_id = p_transaction_id THEN
+    RETURN jsonb_build_object('status',v_attempt.status,'duplicate',true,'order_id',v_order.id);
   END IF;
 
   IF EXISTS (
