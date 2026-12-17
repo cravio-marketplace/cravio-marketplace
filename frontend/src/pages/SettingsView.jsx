@@ -113,9 +113,12 @@ export default function SettingsView() {
 <Card id="settlement" className="p-5 space-y-3">
 <div className="flex items-center gap-3"><Wallet size={18} className="text-brand-orange" /><div><h3 className="font-semibold text-gray-900">Cash on Pickup settlement</h3><p className="text-sm text-gray-500">Cash on Pickup is the active launch payment method. Vendors collect the displayed order total from customers. Cravio service fees and applicable commission remain payable through the platform settlement process.</p></div></div>
 <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Outstanding Cravio fees</p><p className="mt-1 text-lg font-bold text-gray-900">{settlement ? formatKobo(settlement.outstanding_kobo) : 'Loading…'}</p></div>
-                    <div className="rounded-xl bg-gray-50 p-3"><p className="text-xs text-gray-500">Overdue amount</p><p className="mt-1 text-lg font-bold text-gray-900">{settlement ? formatKobo(settlement.overdue_kobo) : 'Loading…'}</p></div>
-                </div>
+    <SettlementMetric label="Outstanding Cravio fees" value={settlement ? formatKobo(settlement.outstanding_kobo) : "Loading…"} />
+    <SettlementMetric label="Overdue amount" value={settlement ? formatKobo(settlement.overdue_kobo) : "Loading…"} />
+    <SettlementMetric label="Fees accrued" value={settlement ? formatKobo(settlement.total_fees_kobo) : "Loading…"} />
+    <SettlementMetric label="Paid through settlements" value={settlement ? formatKobo(settlement.settled_kobo) : "Loading…"} />
+</div>
+{settlement && <p className="text-xs text-gray-500">{Number(settlement.completed_cash_orders || 0)} completed Cash on Pickup order{Number(settlement.completed_cash_orders || 0) === 1 ? "" : "s"} included in this balance.</p>}
                 {settlementError && <p role="alert" className="text-xs text-red-600">{settlementError}</p>}
                 <p className="text-xs text-gray-500">Bank payouts and online payment processing are not enabled. This balance covers recorded service fees and commission on completed Cash on Pickup orders, less settlement entries.</p>
 </Card>
@@ -146,6 +149,16 @@ function Row({ label, value }) {
         <div className="rounded-lg bg-gray-50 px-3 py-2">
             <p className="text-xs text-gray-500">{label}</p>
             <p className="text-sm font-medium text-gray-900 mt-0.5">{value || '—'}</p>
+        </div>
+    );
+}
+
+
+function SettlementMetric({ label, value }) {
+    return (
+        <div className="rounded-xl bg-gray-50 p-3">
+            <p className="text-xs text-gray-500">{label}</p>
+            <p className="mt-1 text-lg font-bold text-gray-900">{value}</p>
         </div>
     );
 }
