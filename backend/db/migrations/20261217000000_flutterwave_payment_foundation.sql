@@ -65,6 +65,9 @@ CREATE TABLE IF NOT EXISTS public.payment_refunds (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS payment_refunds_attempt_unique_idx
+  ON public.payment_refunds(payment_attempt_id);
+
 ALTER TABLE public.payment_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.payment_webhook_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.payment_refunds ENABLE ROW LEVEL SECURITY;
@@ -112,7 +115,7 @@ BEGIN
 
   v_cash_cap := CASE
     WHEN p_payment_method = 'cash' THEN p_cash_owed_cap_kobo
-    ELSE 9223372036854775807
+    ELSE 9000000000000000
   END;
 
   v_result := public.create_customer_order_with_stock(
