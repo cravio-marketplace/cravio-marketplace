@@ -1,0 +1,265 @@
+const supabase = require('../config/supabase');
+const flutterwave = require('../services/flutterwave');
+const { randomUUID } = require('node:crypto');
+
+const FRONTEND_URL = (process.env.FRONTEND_URL || 'https://cravio-main-marketplace.vercel.app')
+    .split(',')[0].trim().replace(/\/+$/, '');
+
+function isSuccessful(data) {
+    return String(data?.status || '').toLowerCase() === 'successful';
+}
+
+async function applyVerifiedTransaction(attempt, providerResponse) {
+    const data = flutterwave.transactionData(providerResponse);
+    if (!data || !isSuccessful(data)) {
+        return { ok: false, reason: 'Flutterwave has not confirmed a successful payment.' };
+    }
+
+    const transactionId = Number(data.id);
+    const paidAmountKobo = flutterwave.amountToKobo(data.amount);
+    if (!Number.isSafeInteger(transactionId) || transactionId <= 0) {
+        throw new Error('Flutterwave returned an invalid transaction ID.');
+    }
+    if (data.tx_ref !== attempt.tx_ref) {
+        throw new Error('The Flutterwave transaction reference does not match this payment attempt.');
+    }
+    if (String(data.currency || '').toUpperCase() !== 'NGN') {
+        throw new Error('The Flutterwave transaction currency does not match NGN.');
+    }
+    if (paidAmountKobo !== Number(attempt.amount_kobo)) {
+        throw new Error('The Flutterwave transaction amount does not match the order total.');
+    }
+
+    const { data: applied, error } = await supabase.rpc('apply_flutterwave_payment', {
+        p_attempt_id: attempt.id,
+        p_transaction_id: transactionId,
+        p_gateway_fee_kobo: flutterwave.gatewayFeeToKobo(data),
+        p_provider_payload: data,
+    });
+    if (error) throw error;
+    return { ok: true, result: applied };
+}
+
+async function createCheckout(req, res, next) {
+    try {
+        const orderId = Number(req.params.orderId);
+        if (!Number.isSafeInteger(orderId) || orderId <= 0) {
+            return res.status(400).json({ error: 'Invalid order ID.' });
+        }
+
+        const { data: order, error } = await supabase.from('orders')
+            .select('id,customer_id,student_name,student_phone,total_price,payment_method,payment_status,status,payment_expires_at')
+            .eq('id', orderId).eq('customer_id', req.customer.id).maybeSingle();
+        if (error) throw error;
+        if (!order) return res.status(404).json({ error: 'Order not found.' });
+        if (order.payment_method !== 'flutterwave') {
+            return res.status(409).json({ error: 'This order is not configured for online payment.' });
+        }
+        if (order.payment_status === 'paid') {
+            return res.status(200).json({ success: true, already_paid: true, order_id: order.id });
+        }
+        if (order.status !== 'pending' || !order.payment_expires_at || new Date(order.payment_expires_at).getTime() <= Date.now()) {
+            return res.status(409).json({ error: 'This payment window has expired. Please place a new order.' });
+        }
+        if (!req.customer.email) {
+            return res.status(400).json({ error: 'Your account needs an email address before online payment.' });
+        }
+
+        const { data: existing, error: existingError } = await supabase.from('payment_attempts')
+            .select('id,tx_ref,checkout_url,status,amount_kobo')
+            .eq('order_id', order.id).in('status', ['initiating','pending'])
+            .order('created_at', { ascending: false }).limit(1).maybeSingle();
+        if (existingError) throw existingError;
+        if (existing?.checkout_url) {
+            return res.json({ success: true, checkout_url: existing.checkout_url, tx_ref: existing.tx_ref, reused: true });
+        }
+        if (existing) {
+            return res.status(409).json({ error: 'A payment session is already being prepared. Refresh in a moment.' });
+        }
+
+        const txRef = `CRAVIO-${order.id}-${randomUUID()}`;
+        const { data: attempt, error: insertError } = await supabase.from('payment_attempts').insert({
+            order_id: order.id,
+            customer_id: req.customer.id,
+            tx_ref: txRef,
+            amount_kobo: Number(order.total_price),
+            currency: 'NGN',
+            status: 'initiating',
+        }).select('*').single();
+        if (insertError) {
+            if (insertError.code === '23505') {
+                return res.status(409).json({ error: 'A payment session is already active. Refresh and try again.' });
+            }
+            throw insertError;
+        }
+
+        try {
+            const redirectUrl = `${FRONTEND_URL}/orders/${order.id}?payment=return`;
+            const initialized = await flutterwave.initializeCheckout({
+                tx_ref: txRef,
+                amount: (Number(order.total_price) / 100).toFixed(2),
+                currency: 'NGN',
+                redirect_url: redirectUrl,
+                customer: {
+                    email: req.customer.email,
+                    name: order.student_name || req.customer.email,
+                    phonenumber: order.student_phone || undefined,
+                },
+                customizations: {
+                    title: 'Cravio',
+                    description: `Payment for Cravio order #${order.id}`,
+                },
+                meta: {
+                    order_id: String(order.id),
+                    payment_attempt_id: attempt.id,
+                    customer_id: req.customer.id,
+                },
+            });
+            const checkoutUrl = initialized?.data?.link;
+            if (initialized?.status !== 'success' || typeof checkoutUrl !== 'string' || !checkoutUrl.startsWith('https://')) {
+                throw new Error('Flutterwave did not return a valid checkout link.');
+            }
+
+            const { error: updateError } = await supabase.from('payment_attempts')
+                .update({ checkout_url: checkoutUrl, status: 'pending', provider_payload: initialized.data, updated_at: new Date().toISOString() })
+                .eq('id', attempt.id).eq('status', 'initiating');
+            if (updateError) throw updateError;
+            return res.status(201).json({ success: true, checkout_url: checkoutUrl, tx_ref: txRef });
+        } catch (providerError) {
+            await supabase.from('payment_attempts')
+                .update({ status: 'failed', provider_payload: providerError.providerPayload || null, updated_at: new Date().toISOString() })
+                .eq('id', attempt.id).eq('status', 'initiating');
+            throw providerError;
+        }
+    } catch (error) {
+        return next(error);
+    }
+}
+
+async function verifyCustomerPayment(req, res, next) {
+    try {
+        const orderId = Number(req.params.orderId);
+        const transactionId = String(req.body?.transaction_id || req.query?.transaction_id || '');
+        if (!Number.isSafeInteger(orderId) || orderId <= 0 || !/^\d+$/.test(transactionId)) {
+            return res.status(400).json({ error: 'A valid order and Flutterwave transaction ID are required.' });
+        }
+
+        const { data: order, error: orderError } = await supabase.from('orders')
+            .select('id,payment_status,status').eq('id', orderId)
+            .eq('customer_id', req.customer.id).maybeSingle();
+        if (orderError) throw orderError;
+        if (!order) return res.status(404).json({ error: 'Order not found.' });
+        if (order.payment_status === 'paid') {
+            return res.json({ success: true, payment_status: 'paid', order_id: order.id });
+        }
+
+        const { data: attempt, error: attemptError } = await supabase.from('payment_attempts')
+            .select('*').eq('order_id', orderId).eq('customer_id', req.customer.id)
+            .eq('provider', 'flutterwave').maybeSingle();
+        if (attemptError) throw attemptError;
+        if (!attempt) return res.status(404).json({ error: 'Payment attempt not found.' });
+
+        const providerResponse = await flutterwave.verifyTransaction(transactionId);
+        const applied = await applyVerifiedTransaction(attempt, providerResponse);
+        if (!applied.ok) return res.status(409).json({ error: applied.reason, payment_status: 'unpaid' });
+        return res.json({ success: true, payment_status: applied.result.status, order_id: orderId });
+    } catch (error) {
+        return next(error);
+    }
+}
+
+async function flutterwaveWebhook(req, res) {
+    const signature = req.get('verif-hash') || '';
+    if (!flutterwave.verifyWebhookHash(signature)) {
+        return res.status(401).json({ error: 'Invalid webhook signature.' });
+    }
+
+    const body = req.body || {};
+    const transactionId = body?.data?.id;
+    if (!transactionId) return res.status(200).json({ received: true, ignored: true });
+
+    const eventKey = `flutterwave:${String(transactionId)}:${String(body.event || 'charge.completed')}`;
+    const { error: eventError } = await supabase.from('payment_webhook_events').upsert({
+        event_key: eventKey,
+        event_type: body.event || 'charge.completed',
+        transaction_id: String(transactionId),
+        payload: body,
+    }, { onConflict: 'event_key', ignoreDuplicates: true });
+    if (eventError) {
+        console.error('[Flutterwave webhook] Could not record event:', eventError.message);
+        return res.status(500).json({ error: 'Webhook event could not be recorded.' });
+    }
+
+    try {
+        const providerResponse = await flutterwave.verifyTransaction(String(transactionId));
+        const data = flutterwave.transactionData(providerResponse);
+        if (!data?.tx_ref) return res.status(200).json({ received: true, ignored: true });
+
+        const { data: attempt, error: attemptError } = await supabase.from('payment_attempts')
+            .select('*').eq('tx_ref', data.tx_ref).maybeSingle();
+        if (attemptError) throw attemptError;
+        if (!attempt) return res.status(200).json({ received: true, ignored: true });
+
+        await applyVerifiedTransaction(attempt, providerResponse);
+        await supabase.from('payment_webhook_events')
+            .update({ processed_at: new Date().toISOString(), processing_error: null })
+            .eq('event_key', eventKey);
+        return res.status(200).json({ received: true });
+    } catch (error) {
+        console.error('[Flutterwave webhook] Processing failed:', error.message);
+        await supabase.from('payment_webhook_events')
+            .update({ processing_error: String(error.message || 'Processing failed').slice(0, 500) })
+            .eq('event_key', eventKey);
+        // A non-2xx response asks Flutterwave to retry delivery.
+        return res.status(500).json({ error: 'Webhook processing failed.' });
+    }
+}
+
+async function sweepExpiredFlutterwaveOrders() {
+    const { data: orders, error } = await supabase.from('orders')
+        .select('id,payment_expires_at')
+        .eq('payment_method', 'flutterwave')
+        .eq('payment_status', 'unpaid')
+        .eq('status', 'pending')
+        .lte('payment_expires_at', new Date().toISOString())
+        .limit(50);
+    if (error) throw error;
+
+    for (const order of orders || []) {
+        const { data: attempts, error: attemptsError } = await supabase.from('payment_attempts')
+            .select('id,tx_ref,status,amount_kobo,order_id,customer_id,provider')
+            .eq('order_id', order.id)
+            .in('status', ['initiating','pending']);
+        if (attemptsError) throw attemptsError;
+
+        let providerStateKnown = true;
+        for (const attempt of attempts || []) {
+            try {
+                const providerResponse = await flutterwave.verifyByReference(attempt.tx_ref);
+                const data = flutterwave.transactionData(providerResponse);
+                if (isSuccessful(data)) {
+                    await applyVerifiedTransaction(attempt, providerResponse);
+                    providerStateKnown = false; // The order is now paid or flagged for refund; never expire in this pass.
+                    break;
+                }
+                if (!data || !['failed','cancelled','canceled'].includes(String(data.status || '').toLowerCase())) {
+                    providerStateKnown = false;
+                }
+            } catch (error) {
+                // An unavailable provider or ambiguous reference must never cause stock release.
+                if (error.statusCode !== 404) providerStateKnown = false;
+            }
+        }
+        if (!providerStateKnown) continue;
+
+        const { error: expireError } = await supabase.rpc('expire_unpaid_flutterwave_order', { p_order_id: order.id });
+        if (expireError) console.error('[Flutterwave expiry] Could not expire order:', order.id, expireError.message);
+    }
+}
+
+module.exports = {
+    createCheckout,
+    verifyCustomerPayment,
+    flutterwaveWebhook,
+    sweepExpiredFlutterwaveOrders,
+};
