@@ -23,6 +23,9 @@ async function deleteCustomerAccount(req, res, next) {
         const password = typeof req.body?.password === 'string' ? req.body.password : '';
         const confirmation = typeof req.body?.confirmation === 'string' ? req.body.confirmation : '';
 
+        if (!['student', 'staff'].includes(user.app_metadata?.account_type)) {
+            return res.status(403).json({ error: 'This login does not have an active customer account to delete.' });
+        }
         if (confirmation !== 'DELETE') {
             return res.status(400).json({ error: 'Type DELETE to confirm account deletion.' });
         }
@@ -44,7 +47,8 @@ async function deleteCustomerAccount(req, res, next) {
             .select('user_id,role,status')
             .eq('user_id', user.id)
             .maybeSingle();
-        if (adminError && !['42P01', 'PGRST205'].includes(adminError.code)) throw adminError;
+        // Fail closed if the admin registry cannot be checked. Never risk deleting an admin identity.
+        if (adminError) throw adminError;
         if (adminProfile) {
             return res.status(403).json({ error: 'Admin accounts cannot be deleted through customer settings. Contact the platform owner.' });
         }
@@ -91,6 +95,28 @@ async function deleteCustomerAccount(req, res, next) {
             pickup_instructions: null,
         }).eq('customer_id', user.id);
         if (orderUpdate.error) throw orderUpdate.error;
+
+        const { data: attempts, error: attemptsError } = await supabase
+            .from('payment_attempts')
+            .select('transaction_id')
+            .eq('customer_id', user.id);
+        if (attemptsError && !['42P01', 'PGRST205'].includes(attemptsError.code)) throw attemptsError;
+
+        const transactionIds = (attempts || []).map((attempt) => attempt.transaction_id).filter(Boolean);
+        for (const transactionId of transactionIds) {
+            const webhookRedaction = await supabase.from('payment_webhook_events')
+                .update({ payload: { redacted: true, reason: 'customer_account_deleted' } })
+                .eq('transaction_id', String(transactionId));
+            if (webhookRedaction.error && !['42P01', 'PGRST205'].includes(webhookRedaction.error.code)) throw webhookRedaction.error;
+        }
+
+        const orderIds = (orders || []).map((order) => order.id);
+        if (orderIds.length) {
+            const refundRedaction = await supabase.from('payment_refunds')
+                .update({ provider_payload: null })
+                .in('order_id', orderIds);
+            if (refundRedaction.error && !['42P01', 'PGRST205'].includes(refundRedaction.error.code)) throw refundRedaction.error;
+        }
 
         const paymentUpdate = await supabase.from('payment_attempts')
             .update({ customer_id: null, provider_payload: null })
