@@ -181,7 +181,9 @@ async function verifyCustomerPayment(req, res, next) {
         if (attemptError) throw attemptError;
         if (!attempt) return res.status(404).json({ error: 'Payment attempt not found.' });
 
-        const providerResponse = await flutterwave.verifyTransaction(transactionId);
+        const providerResponse = transactionId
+            ? await flutterwave.verifyTransaction(transactionId)
+            : await flutterwave.verifyByReference(txRef);
         const applied = await applyVerifiedTransaction(attempt, providerResponse);
         if (!applied.ok) return res.status(409).json({ error: applied.reason, payment_status: 'unpaid' });
         return res.json({ success: true, payment_status: applied.result.status, order_id: orderId });
