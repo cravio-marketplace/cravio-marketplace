@@ -9,13 +9,26 @@ function isSuccessful(data) {
     return String(data?.status || '').toLowerCase() === 'successful';
 }
 
+function safeTransactionPayload(data) {
+    return {
+        id: data?.id ?? null,
+        tx_ref: data?.tx_ref ?? null,
+        amount: data?.amount ?? null,
+        currency: data?.currency ?? null,
+        status: data?.status ?? null,
+        app_fee: data?.app_fee ?? null,
+        created_at: data?.created_at ?? null,
+        payment_type: data?.payment_type ?? null,
+    };
+}
+
 async function applyVerifiedTransaction(attempt, providerResponse) {
     const data = flutterwave.transactionData(providerResponse);
     if (!data || !isSuccessful(data)) {
         const status = String(data?.status || '').toLowerCase();
         if (['failed','cancelled','canceled'].includes(status)) {
             const { error } = await supabase.from('payment_attempts')
-                .update({ status: 'failed', provider_payload: data, verified_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+                .update({ status: 'failed', provider_payload: safeTransactionPayload(data), verified_at: new Date().toISOString(), updated_at: new Date().toISOString() })
                 .eq('id', attempt.id).in('status', ['initiating','pending']);
             if (error) throw error;
         }
@@ -42,7 +55,7 @@ async function applyVerifiedTransaction(attempt, providerResponse) {
         p_transaction_id: transactionId,
         p_gateway_fee_kobo: flutterwave.gatewayFeeToKobo(data),
         p_provider_paid_at: data.created_at && Number.isFinite(Date.parse(data.created_at)) ? new Date(data.created_at).toISOString() : null,
-        p_provider_payload: data,
+        p_provider_payload: safeTransactionPayload(data),
     });
     if (error) throw error;
     return { ok: true, result: applied };
@@ -192,7 +205,7 @@ async function flutterwaveWebhook(req, res) {
         event_key: eventKey,
         event_type: body.event || 'charge.completed',
         transaction_id: String(transactionId),
-        payload: body,
+        payload: { event: body.event || null, data: { id: String(transactionId), tx_ref: body?.data?.tx_ref || null, status: body?.data?.status || null } },
     }, { onConflict: 'event_key', ignoreDuplicates: true });
     if (eventError) {
         console.error('[Flutterwave webhook] Could not record event:', eventError.message);
