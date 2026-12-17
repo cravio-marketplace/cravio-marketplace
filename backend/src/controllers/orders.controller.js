@@ -16,6 +16,7 @@ async function list(req, res) {
         .from('orders')
         .select('*')
         .eq('vendor_id', req.vendor.id)
+        .or('payment_method.eq.cash,and(payment_method.eq.flutterwave,payment_status.eq.paid)')
         .order('created_at', { ascending: false });
 
     if (req.query.status) query = query.eq('status', req.query.status);
@@ -33,6 +34,7 @@ async function getOne(req, res) {
         .select('*')
         .eq('id', req.params.orderId)
         .eq('vendor_id', req.vendor.id)
+        .or('payment_method.eq.cash,and(payment_method.eq.flutterwave,payment_status.eq.paid)')
         .single();
     if (error) return res.status(404).json({ error: 'Order not found' });
     res.json({ success: true, order: data });
@@ -49,6 +51,7 @@ async function accept(req, res) {
         .eq('id', req.params.orderId)
         .eq('vendor_id', req.vendor.id)
         .eq('status', 'pending')
+        .or('payment_method.eq.cash,and(payment_method.eq.flutterwave,payment_status.eq.paid)')
         .select()
         .maybeSingle();
 
@@ -134,6 +137,7 @@ async function exportCsv(req, res) {
         .from('orders')
         .select('*')
         .eq('vendor_id', req.vendor.id)
+        .or('payment_method.eq.cash,and(payment_method.eq.flutterwave,payment_status.eq.paid)')
         .order('created_at', { ascending: false });
     if (error) return res.status(500).json({ error: error.message });
 
