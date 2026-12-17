@@ -143,6 +143,11 @@ BEGIN
     p_attempt_id, v_attempt.order_id, p_amount_kobo, p_idempotency_key, left(btrim(p_reason), 300)
   ) RETURNING * INTO v_refund;
 
+  IF v_reserved + p_amount_kobo >= v_attempt.amount_kobo THEN
+    UPDATE public.orders SET payment_status = 'refund_pending', updated_at = now()
+    WHERE id = v_attempt.order_id AND payment_status = 'paid';
+  END IF;
+
   RETURN jsonb_build_object('success', true, 'duplicate', false, 'refund', to_jsonb(v_refund));
 END;
 $$;
