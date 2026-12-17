@@ -58,6 +58,17 @@ async function verifyByReference(txRef) {
     return request(`/transactions/verify_by_reference?tx_ref=${encodeURIComponent(txRef)}`);
 }
 
+async function refundTransaction(transactionId, amountKobo, comments) {
+    return request(`/transactions/${encodeURIComponent(String(transactionId))}/refund`, {
+        method: 'POST',
+        body: JSON.stringify({ amount: (Number(amountKobo) / 100).toFixed(2), comments }),
+    });
+}
+
+async function getRefund(refundId) {
+    return request(`/refunds/${encodeURIComponent(String(refundId))}`);
+}
+
 function transactionData(payload) {
     return payload?.data || null;
 }
@@ -79,6 +90,8 @@ module.exports = {
     initializeCheckout,
     verifyTransaction,
     verifyByReference,
+    refundTransaction,
+    getRefund,
     transactionData,
     amountToKobo,
     gatewayFeeToKobo,
