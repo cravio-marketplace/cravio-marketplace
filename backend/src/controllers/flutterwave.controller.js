@@ -322,18 +322,22 @@ async function reconcileRefundRecord(refund) {
         .eq('id', refund.id).select('*').single();
     if (error) throw error;
 
-    if (status === 'succeeded') {
-        const { data: rows, error: sumError } = await supabase.from('payment_refunds')
-            .select('amount_kobo').eq('payment_attempt_id', refund.payment_attempt_id).eq('status', 'succeeded');
-        if (sumError) throw sumError;
-        const refundedKobo = (rows || []).reduce((total, row) => total + Number(row.amount_kobo || 0), 0);
-        const { data: attempt, error: attemptError } = await supabase.from('payment_attempts')
-            .select('id,order_id,amount_kobo').eq('id', refund.payment_attempt_id).single();
-        if (attemptError) throw attemptError;
-        if (refundedKobo >= Number(attempt.amount_kobo)) {
-            await supabase.from('payment_attempts').update({ status: 'refunded', updated_at: new Date().toISOString() }).eq('id', attempt.id);
-            await supabase.from('orders').update({ payment_status: 'refunded', updated_at: new Date().toISOString() }).eq('id', attempt.order_id);
-        }
+    const { data: rows, error: sumError } = await supabase.from('payment_refunds')
+        .select('amount_kobo,status').eq('payment_attempt_id', refund.payment_attempt_id)
+        .in('status', ['pending','processing','succeeded']);
+    if (sumError) throw sumError;
+    const reservedKobo = (rows || []).reduce((total, row) => total + Number(row.amount_kobo || 0), 0);
+    const refundedKobo = (rows || []).filter(row => row.status === 'succeeded')
+        .reduce((total, row) => total + Number(row.amount_kobo || 0), 0);
+    const { data: attempt, error: attemptError } = await supabase.from('payment_attempts')
+        .select('id,order_id,amount_kobo').eq('id', refund.payment_attempt_id).single();
+    if (attemptError) throw attemptError;
+    if (refundedKobo >= Number(attempt.amount_kobo)) {
+        await supabase.from('payment_attempts').update({ status: 'refunded', updated_at: new Date().toISOString() }).eq('id', attempt.id);
+        await supabase.from('orders').update({ payment_status: 'refunded', updated_at: new Date().toISOString() }).eq('id', attempt.order_id);
+    } else if (reservedKobo < Number(attempt.amount_kobo)) {
+        await supabase.from('orders').update({ payment_status: 'paid', updated_at: new Date().toISOString() })
+            .eq('id', attempt.order_id).eq('payment_status', 'refund_pending');
     }
     return updated;
 }
