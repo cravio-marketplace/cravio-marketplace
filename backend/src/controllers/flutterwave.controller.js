@@ -312,16 +312,10 @@ function normalizeRefundStatus(status) {
     return 'processing';
 }
 
-async function reconcileRefundRecord(refund) {
-    if (!refund.provider_ref) return refund;
-    const response = await flutterwave.getRefund(refund.provider_ref);
-    const data = response?.data || response;
-    const status = normalizeRefundStatus(data?.status);
-    const { data: updated, error } = await supabase.from('payment_refunds')
-        .update({ status, provider_payload: data, updated_at: new Date().toISOString() })
-        .eq('id', refund.id).select('*').single();
-    if (error) throw error;
-
+async function refreshRefundPaymentState(refund) {
+    const { data: attempt, error: attemptError } = await supabase.from('payment_attempts')
+        .select('id,order_id,amount_kobo').eq('id', refund.payment_attempt_id).single();
+    if (attemptError) throw attemptError;
     const { data: rows, error: sumError } = await supabase.from('payment_refunds')
         .select('amount_kobo,status').eq('payment_attempt_id', refund.payment_attempt_id)
         .in('status', ['pending','processing','succeeded']);
@@ -329,9 +323,7 @@ async function reconcileRefundRecord(refund) {
     const reservedKobo = (rows || []).reduce((total, row) => total + Number(row.amount_kobo || 0), 0);
     const refundedKobo = (rows || []).filter(row => row.status === 'succeeded')
         .reduce((total, row) => total + Number(row.amount_kobo || 0), 0);
-    const { data: attempt, error: attemptError } = await supabase.from('payment_attempts')
-        .select('id,order_id,amount_kobo').eq('id', refund.payment_attempt_id).single();
-    if (attemptError) throw attemptError;
+
     if (refundedKobo >= Number(attempt.amount_kobo)) {
         await supabase.from('payment_attempts').update({ status: 'refunded', updated_at: new Date().toISOString() }).eq('id', attempt.id);
         await supabase.from('orders').update({ payment_status: 'refunded', updated_at: new Date().toISOString() }).eq('id', attempt.order_id);
@@ -339,9 +331,23 @@ async function reconcileRefundRecord(refund) {
         await supabase.from('orders').update({ payment_status: 'paid', updated_at: new Date().toISOString() })
             .eq('id', attempt.order_id).eq('payment_status', 'refund_pending');
     }
-    return updated;
 }
 
+async function reconcileRefundRecord(refund) {
+    let updated = refund;
+    if (refund.provider_ref) {
+        const response = await flutterwave.getRefund(refund.provider_ref);
+        const data = response?.data || response;
+        const status = normalizeRefundStatus(data?.status);
+        const { data: saved, error } = await supabase.from('payment_refunds')
+            .update({ status, provider_payload: data, updated_at: new Date().toISOString() })
+            .eq('id', refund.id).select('*').single();
+        if (error) throw error;
+        updated = saved;
+    }
+    await refreshRefundPaymentState(updated);
+    return updated;
+}
 async function processRefundRecord(refund) {
     if (refund.provider_ref) return reconcileRefundRecord(refund);
 
@@ -358,6 +364,7 @@ async function processRefundRecord(refund) {
         await supabase.from('payment_refunds')
             .update({ status: 'failed', provider_payload: { error: 'Original Flutterwave transaction ID is missing.' }, updated_at: new Date().toISOString() })
             .eq('id', claimed.id);
+        await refreshRefundPaymentState({ ...claimed, status: 'failed' });
         return { ...claimed, status: 'failed' };
     }
 
@@ -392,6 +399,7 @@ async function processRefundRecord(refund) {
         await supabase.from('payment_refunds')
             .update({ status: terminalFailure ? 'failed' : 'processing', provider_payload: { error: String(error.message || 'Refund request failed').slice(0, 500) }, updated_at: new Date().toISOString() })
             .eq('id', claimed.id);
+        if (terminalFailure) await refreshRefundPaymentState({ ...claimed, status: 'failed' });
         return { ...claimed, status: terminalFailure ? 'failed' : 'processing' };
     }
 }
