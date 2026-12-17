@@ -345,10 +345,11 @@ async function processRefundRecord(refund) {
         return updated;
     } catch (error) {
         // Never automatically repeat a refund request after an ambiguous network failure.
+        const terminalFailure = Number(error.statusCode) >= 400 && Number(error.statusCode) < 500;
         await supabase.from('payment_refunds')
-            .update({ provider_payload: { error: String(error.message || 'Refund request failed').slice(0, 500) }, updated_at: new Date().toISOString() })
+            .update({ status: terminalFailure ? 'failed' : 'processing', provider_payload: { error: String(error.message || 'Refund request failed').slice(0, 500) }, updated_at: new Date().toISOString() })
             .eq('id', claimed.id);
-        return { ...claimed, status: 'processing' };
+        return { ...claimed, status: terminalFailure ? 'failed' : 'processing' };
     }
 }
 
