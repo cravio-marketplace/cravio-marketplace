@@ -135,7 +135,7 @@ async function getMine(req, res, next) {
         const orderId = Number(req.params.orderId);
         if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ error: 'Invalid order ID.' });
         const { data, error } = await supabase.from('orders')
-            .select('id,vendor_id,customer_id,student_name,items,subtotal_price,service_fee,commission_amount,total_price,payment_method,payment_status,status,pickup_code,pickup_point,pickup_instructions,created_at,updated_at')
+            .select('id,vendor_id,customer_id,student_name,items,subtotal_price,service_fee,commission_amount,total_price,payment_method,payment_status,status,payment_expires_at,paid_at,gateway_fee_kobo,pickup_code,pickup_point,pickup_instructions,created_at,updated_at')
             .eq('id', orderId).eq('customer_id', req.customer.id).maybeSingle();
         if (error) throw error;
         if (!data) return res.status(404).json({ error: 'Order not found.' });
