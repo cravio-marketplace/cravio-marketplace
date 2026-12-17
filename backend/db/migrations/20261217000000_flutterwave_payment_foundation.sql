@@ -93,6 +93,62 @@ CREATE INDEX IF NOT EXISTS payment_refunds_processing_idx
   ON public.payment_refunds(status, created_at)
   WHERE status IN ('pending','processing');
 
+CREATE OR REPLACE FUNCTION public.create_flutterwave_refund(
+  p_attempt_id uuid,
+  p_amount_kobo bigint,
+  p_reason text,
+  p_idempotency_key text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+DECLARE
+  v_attempt public.payment_attempts%rowtype;
+  v_refund public.payment_refunds%rowtype;
+  v_reserved bigint := 0;
+BEGIN
+  IF p_attempt_id IS NULL OR p_amount_kobo < 10000
+     OR NULLIF(btrim(p_reason), '') IS NULL
+     OR NULLIF(btrim(p_idempotency_key), '') IS NULL THEN
+    RAISE EXCEPTION 'A valid refund amount (minimum 10000 kobo), reason and idempotency key are required.' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_refund FROM public.payment_refunds
+  WHERE idempotency_key = p_idempotency_key;
+  IF FOUND THEN
+    RETURN jsonb_build_object('success', true, 'duplicate', true, 'refund', to_jsonb(v_refund));
+  END IF;
+
+  SELECT * INTO v_attempt FROM public.payment_attempts
+  WHERE id = p_attempt_id AND status IN ('paid','refunded')
+  FOR UPDATE;
+  IF NOT FOUND OR v_attempt.transaction_id IS NULL THEN
+    RAISE EXCEPTION 'A verified Flutterwave payment is required before refunding.' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT COALESCE(SUM(amount_kobo), 0) INTO v_reserved
+  FROM public.payment_refunds
+  WHERE payment_attempt_id = p_attempt_id
+    AND status IN ('pending','processing','succeeded');
+
+  IF p_amount_kobo > v_attempt.amount_kobo - v_reserved THEN
+    RAISE EXCEPTION 'Refund amount exceeds the remaining refundable balance.' USING ERRCODE = '22003';
+  END IF;
+
+  INSERT INTO public.payment_refunds(
+    payment_attempt_id, order_id, amount_kobo, idempotency_key, reason
+  ) VALUES (
+    p_attempt_id, v_attempt.order_id, p_amount_kobo, p_idempotency_key, left(btrim(p_reason), 300)
+  ) RETURNING * INTO v_refund;
+
+  RETURN jsonb_build_object('success', true, 'duplicate', false, 'refund', to_jsonb(v_refund));
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.create_flutterwave_refund(uuid, bigint, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_flutterwave_refund(uuid, bigint, text, text) TO service_role;
 CREATE OR REPLACE FUNCTION public.enqueue_flutterwave_refund_on_order_cancellation()
 RETURNS trigger
 LANGUAGE plpgsql
