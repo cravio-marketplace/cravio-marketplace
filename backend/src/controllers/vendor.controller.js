@@ -140,12 +140,31 @@ async function settlementSummary(req, res) {
         const now = Date.now();
         let outstanding = 0;
         let overdue = 0;
+        let totalServiceFees = 0;
+        let totalCommission = 0;
+        let totalSettled = 0;
         for (const order of rows) {
-            const due = Math.max(0, Number(order.service_fee || 0) + Number(order.commission_amount || 0) - (settledByOrder.get(order.id) || 0));
+            const serviceFee = Number(order.service_fee || 0);
+            const commission = Number(order.commission_amount || 0);
+            const settled = settledByOrder.get(order.id) || 0;
+            const due = Math.max(0, serviceFee + commission - settled);
+            totalServiceFees += serviceFee;
+            totalCommission += commission;
+            totalSettled += settled;
             outstanding += due;
             if (due > 0 && order.settlement_due_at && new Date(order.settlement_due_at).getTime() < now) overdue += due;
         }
-        return res.json({ success: true, currency_unit: 'kobo', outstanding_kobo: outstanding, overdue_kobo: overdue, completed_cash_orders: rows.length });
+        return res.json({
+            success: true,
+            currency_unit: 'kobo',
+            outstanding_kobo: outstanding,
+            overdue_kobo: overdue,
+            total_fees_kobo: totalServiceFees + totalCommission,
+            service_fees_kobo: totalServiceFees,
+            commission_kobo: totalCommission,
+            settled_kobo: totalSettled,
+            completed_cash_orders: rows.length,
+        });
     } catch (error) {
         console.error('Vendor settlement summary failed:', error);
         return res.status(500).json({ error: 'Unable to load settlement balance right now.' });
