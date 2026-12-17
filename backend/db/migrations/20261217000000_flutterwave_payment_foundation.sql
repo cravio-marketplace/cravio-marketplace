@@ -71,6 +71,51 @@ CREATE TABLE IF NOT EXISTS public.payment_refunds (
 
 ALTER TABLE public.payment_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.payment_webhook_events ENABLE ROW LEVEL SECURITY;
+CREATE INDEX IF NOT EXISTS payment_refunds_processing_idx
+  ON public.payment_refunds(status, created_at)
+  WHERE status IN ('pending','processing');
+
+CREATE OR REPLACE FUNCTION public.enqueue_flutterwave_refund_on_order_cancellation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+DECLARE
+  v_attempt public.payment_attempts%rowtype;
+BEGIN
+  IF NEW.payment_method = 'flutterwave'
+     AND NEW.payment_status = 'paid'
+     AND NEW.status IN ('cancelled','rejected','unfulfilled')
+     AND OLD.status IS DISTINCT FROM NEW.status THEN
+    SELECT * INTO v_attempt
+    FROM public.payment_attempts
+    WHERE order_id = NEW.id AND status = 'paid'
+    ORDER BY verified_at DESC
+    LIMIT 1;
+
+    IF FOUND THEN
+      INSERT INTO public.payment_refunds(
+        payment_attempt_id, order_id, amount_kobo, idempotency_key, reason
+      )
+      VALUES (
+        v_attempt.id, NEW.id, v_attempt.amount_kobo,
+        'order-cancel-' || NEW.id::text,
+        'Automatic full refund because the paid order was cancelled or unfulfilled.'
+      )
+      ON CONFLICT (idempotency_key) DO NOTHING;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS orders_enqueue_flutterwave_refund ON public.orders;
+CREATE TRIGGER orders_enqueue_flutterwave_refund
+AFTER UPDATE OF status ON public.orders
+FOR EACH ROW
+EXECUTE FUNCTION public.enqueue_flutterwave_refund_on_order_cancellation();
+
 ALTER TABLE public.payment_refunds ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON public.payment_attempts, public.payment_webhook_events, public.payment_refunds FROM PUBLIC, anon, authenticated;
