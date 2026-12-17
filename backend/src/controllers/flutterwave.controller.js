@@ -181,9 +181,20 @@ async function verifyCustomerPayment(req, res, next) {
         if (attemptError) throw attemptError;
         if (!attempt) return res.status(404).json({ error: 'Payment attempt not found.' });
 
-        const providerResponse = transactionId
-            ? await flutterwave.verifyTransaction(transactionId)
-            : await flutterwave.verifyByReference(txRef);
+        let providerResponse;
+        try {
+            providerResponse = transactionId
+                ? await flutterwave.verifyTransaction(transactionId)
+                : await flutterwave.verifyByReference(txRef);
+        } catch (providerError) {
+            if (!transactionId && providerError.statusCode === 404) {
+                await supabase.from('payment_attempts')
+                    .update({ status: 'failed', provider_payload: { verification: 'reference_not_found' }, verified_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+                    .eq('id', attempt.id).in('status', ['initiating','pending']);
+                return res.status(409).json({ error: 'No successful payment was found for this checkout. You can try again.', payment_status: 'unpaid' });
+            }
+            throw providerError;
+        }
         const applied = await applyVerifiedTransaction(attempt, providerResponse);
         if (!applied.ok) return res.status(409).json({ error: applied.reason, payment_status: 'unpaid' });
         return res.json({ success: true, payment_status: applied.result.status, order_id: orderId });
