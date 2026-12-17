@@ -264,7 +264,7 @@ async function sweepExpiredFlutterwaveOrders() {
         const { data: attempts, error: attemptsError } = await supabase.from('payment_attempts')
             .select('id,tx_ref,status,amount_kobo,order_id,customer_id,provider')
             .eq('order_id', order.id)
-            .in('status', ['initiating','pending']);
+            .in('status', ['initiating','pending','failed']);
         if (attemptsError) throw attemptsError;
 
         let providerStateKnown = true;
