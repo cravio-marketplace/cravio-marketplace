@@ -47,7 +47,7 @@ async function create(req, res, next) {
         if (cleanText(studentName, 80).length < 2) return res.status(400).json({ error: 'Enter your full name.' });
         if (!/^\+?[0-9\s()-]{10,18}$/.test(cleanText(studentPhone, 24))) return res.status(400).json({ error: 'Enter a valid phone number.' });
         if (cleanText(pickupPoint, 160).length < 3) return res.status(400).json({ error: 'Enter your campus pickup point.' });
-        if (paymentMethod !== 'cash') return res.status(400).json({ error: 'Only Cash on Pickup is currently available.' });
+        if (!['cash', 'flutterwave'].includes(paymentMethod)) return res.status(400).json({ error: 'Choose Cash on Pickup or Flutterwave.' });
         if (!/^[0-9a-f-]{36}$/i.test(String(clientOrderId || ''))) return res.status(400).json({ error: 'A valid checkout request ID is required.' });
 
         // Account type is admin-controlled app_metadata. Never authorize checkout
@@ -83,7 +83,7 @@ async function create(req, res, next) {
 
         const settings = await platformFees();
         const commissionRate = vendor.commission_rate_bps_override ?? settings.commission_rate_bps;
-        const { data, error } = await supabase.rpc('create_customer_order_with_stock', {
+        const { data, error } = await supabase.rpc('create_customer_order_with_payment', {
             p_vendor_id: vendorId,
             p_customer_id: customer.id,
             p_client_order_id: clientOrderId,
@@ -92,6 +92,7 @@ async function create(req, res, next) {
             p_pickup_point: cleanText(pickupPoint, 160),
             p_pickup_instructions: cleanText(pickupInstructions, 500),
             p_items: [...quantities.entries()].map(([menu_item_id, line]) => ({ menu_item_id, quantity: line.quantity, special_instructions: line.special_instructions })),
+            p_payment_method: paymentMethod,
             p_service_fee_rate_bps: settings.service_fee_rate_bps,
             p_service_fee_min_kobo: settings.service_fee_min_kobo,
             p_service_fee_max_kobo: settings.service_fee_max_kobo,
@@ -122,7 +123,7 @@ async function create(req, res, next) {
 async function listMine(req, res, next) {
     try {
         const { data, error } = await supabase.from('orders')
-            .select('id,vendor_id,customer_id,student_name,items,subtotal_price,service_fee,commission_amount,total_price,payment_method,payment_status,status,pickup_code,pickup_point,pickup_instructions,created_at,updated_at')
+            .select('id,vendor_id,customer_id,student_name,items,subtotal_price,service_fee,commission_amount,total_price,payment_method,payment_status,status,payment_expires_at,paid_at,gateway_fee_kobo,pickup_code,pickup_point,pickup_instructions,created_at,updated_at')
             .eq('customer_id', req.customer.id).order('created_at', { ascending: false }).limit(100);
         if (error) throw error;
         return res.json({ success: true, orders: data || [] });
