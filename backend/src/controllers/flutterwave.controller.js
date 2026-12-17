@@ -384,22 +384,16 @@ async function requestAdminRefund(req, res, next) {
         if (attemptError) throw attemptError;
         if (!attempt?.transaction_id) return res.status(409).json({ error: 'The verified Flutterwave transaction is unavailable.' });
 
-        const { data: priorRefunds, error: priorError } = await supabase.from('payment_refunds')
-            .select('amount_kobo,status').eq('payment_attempt_id', attempt.id)
-            .in('status', ['pending','processing','succeeded']);
-        if (priorError) throw priorError;
-        const alreadyRefunded = (priorRefunds || []).reduce((total, row) => total + Number(row.amount_kobo || 0), 0);
-        const remaining = Number(attempt.amount_kobo) - alreadyRefunded;
-        if (amountKobo > remaining) return res.status(409).json({ error: 'Refund amount exceeds the remaining refundable balance.' });
-
-        const { data: refund, error: insertError } = await supabase.from('payment_refunds').insert({
-            payment_attempt_id: attempt.id,
-            order_id: orderId,
-            amount_kobo: amountKobo,
-            idempotency_key: 'admin-' + randomUUID(),
-            reason,
-        }).select('*').single();
-        if (insertError) throw insertError;
+        const idempotencyKey = String(req.body?.idempotency_key || ('admin-' + randomUUID())).trim().slice(0, 120);
+        const { data: refundResult, error: refundError } = await supabase.rpc('create_flutterwave_refund', {
+            p_attempt_id: attempt.id,
+            p_amount_kobo: amountKobo,
+            p_reason: reason,
+            p_idempotency_key: idempotencyKey,
+        });
+        if (refundError) throw refundError;
+        const refund = refundResult?.refund;
+        if (!refund) throw new Error('Refund reservation did not return a record.');
         const processed = await processRefundRecord(refund);
         return res.status(202).json({ success: true, refund: processed });
     } catch (error) {
