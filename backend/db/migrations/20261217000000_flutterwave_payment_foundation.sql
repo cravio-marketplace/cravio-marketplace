@@ -80,7 +80,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 DECLARE
   v_attempt public.payment_attempts%rowtype;
 BEGIN
@@ -108,7 +108,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS orders_enqueue_flutterwave_refund ON public.orders;
 CREATE TRIGGER orders_enqueue_flutterwave_refund
