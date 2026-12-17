@@ -155,7 +155,7 @@ async function verifyCustomerPayment(req, res, next) {
 
         const { data: attempt, error: attemptError } = await supabase.from('payment_attempts')
             .select('*').eq('order_id', orderId).eq('customer_id', req.customer.id)
-            .eq('provider', 'flutterwave').maybeSingle();
+            .eq('provider', 'flutterwave').eq('tx_ref', txRef).maybeSingle();
         if (attemptError) throw attemptError;
         if (!attempt) return res.status(404).json({ error: 'Payment attempt not found.' });
 
