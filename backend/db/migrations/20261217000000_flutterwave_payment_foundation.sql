@@ -14,7 +14,7 @@ ALTER TABLE public.orders
 CREATE OR REPLACE FUNCTION public.mark_order_service_fee_refunded()
 RETURNS trigger
 LANGUAGE plpgsql
-AS $
+AS $$
 BEGIN
   IF NEW.status IN ('cancelled','rejected','unfulfilled')
      AND OLD.status IS DISTINCT FROM NEW.status
@@ -25,7 +25,7 @@ BEGIN
   END IF;
   RETURN NEW;
 END;
-$;
+$$;
 
 CREATE INDEX IF NOT EXISTS orders_unpaid_flutterwave_expiry_idx
   ON public.orders(payment_expires_at)
