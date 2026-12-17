@@ -310,7 +310,7 @@ RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 DECLARE
   v_order public.orders%rowtype;
   v_attempt public.payment_attempts%rowtype;
@@ -356,7 +356,7 @@ BEGIN
 
   RETURN jsonb_build_object('existing', false, 'attempt', to_jsonb(v_attempt));
 END;
-$;
+$$;
 
 REVOKE ALL ON FUNCTION public.create_flutterwave_payment_attempt(bigint, uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_flutterwave_payment_attempt(bigint, uuid, text) TO service_role;
