@@ -36,8 +36,7 @@ const defaultAllowedOrigins = [
     'https://cravio-main-marketplace-git-main-cravio-marketplace.vercel.app',
 ];
 
-const configuredOrigins = (process.env.FRONTEND_URL || '')
-    .split(',')
+const configuredOrigins = [...(process.env.FRONTEND_URL || '').split(','), ...(process.env.CUSTOMER_APP_URL || '').split(',')]
     .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
