@@ -504,6 +504,12 @@ BEGIN
     RETURN jsonb_build_object('status','not_due');
   END IF;
 
+  -- Match apply_flutterwave_payment lock order: order first, then payment attempts.
+  PERFORM id FROM public.payment_attempts
+  WHERE order_id = v_order.id
+  ORDER BY created_at
+  FOR UPDATE;
+
   FOR v_line IN SELECT value FROM jsonb_array_elements(COALESCE(v_order.items, '[]'::jsonb))
   LOOP
     v_item_id := NULLIF(v_line->>'menu_item_id','')::integer;
