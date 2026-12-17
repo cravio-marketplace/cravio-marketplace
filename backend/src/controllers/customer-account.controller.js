@@ -23,7 +23,8 @@ async function deleteCustomerAccount(req, res, next) {
         const password = typeof req.body?.password === 'string' ? req.body.password : '';
         const confirmation = typeof req.body?.confirmation === 'string' ? req.body.confirmation : '';
 
-        if (!['student', 'staff'].includes(user.app_metadata?.account_type)) {
+        const customerAccountType = user.app_metadata?.account_type || user.user_metadata?.account_type;
+        if (!['student', 'staff'].includes(customerAccountType)) {
             return res.status(403).json({ error: 'This login does not have an active customer account to delete.' });
         }
         if (confirmation !== 'DELETE') {
