@@ -157,6 +157,8 @@ SET search_path = public
 AS $$
 DECLARE
   v_attempt public.payment_attempts%rowtype;
+  v_reserved bigint := 0;
+  v_refundable bigint := 0;
 BEGIN
   IF NEW.payment_method = 'flutterwave'
      AND NEW.payment_status = 'paid'
@@ -166,18 +168,26 @@ BEGIN
     FROM public.payment_attempts
     WHERE order_id = NEW.id AND status = 'paid'
     ORDER BY verified_at DESC
-    LIMIT 1;
+    LIMIT 1
+    FOR UPDATE;
 
     IF FOUND THEN
-      INSERT INTO public.payment_refunds(
-        payment_attempt_id, order_id, amount_kobo, idempotency_key, reason
-      )
-      VALUES (
-        v_attempt.id, NEW.id, v_attempt.amount_kobo,
-        'order-cancel-' || NEW.id::text,
-        'Automatic full refund because the paid order was cancelled or unfulfilled.'
-      )
-      ON CONFLICT (idempotency_key) DO NOTHING;
+      SELECT COALESCE(SUM(amount_kobo), 0) INTO v_reserved
+      FROM public.payment_refunds
+      WHERE payment_attempt_id = v_attempt.id
+        AND status IN ('pending','processing','succeeded');
+      v_refundable := GREATEST(0, v_attempt.amount_kobo - v_reserved);
+      IF v_refundable > 0 THEN
+        INSERT INTO public.payment_refunds(
+          payment_attempt_id, order_id, amount_kobo, idempotency_key, reason
+        )
+        VALUES (
+          v_attempt.id, NEW.id, v_refundable,
+          'order-cancel-' || NEW.id::text,
+          'Automatic refund because the paid order was cancelled or unfulfilled.'
+        )
+        ON CONFLICT (idempotency_key) DO NOTHING;
+      END IF;
     END IF;
   END IF;
   RETURN NEW;
