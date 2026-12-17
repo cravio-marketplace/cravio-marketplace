@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS public.payment_refunds (
   payment_attempt_id uuid NOT NULL REFERENCES public.payment_attempts(id) ON DELETE RESTRICT,
   order_id bigint NOT NULL REFERENCES public.orders(id) ON DELETE RESTRICT,
   amount_kobo bigint NOT NULL CHECK (amount_kobo > 0),
+  idempotency_key text NOT NULL UNIQUE,
   reason text NOT NULL,
   status text NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending','processing','succeeded','failed')),
@@ -67,9 +68,6 @@ CREATE TABLE IF NOT EXISTS public.payment_refunds (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-
-CREATE UNIQUE INDEX IF NOT EXISTS payment_refunds_attempt_unique_idx
-  ON public.payment_refunds(payment_attempt_id);
 
 ALTER TABLE public.payment_attempts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.payment_webhook_events ENABLE ROW LEVEL SECURITY;
@@ -237,15 +235,15 @@ BEGIN
         updated_at = now()
     WHERE id = p_attempt_id;
 
-    INSERT INTO public.payment_refunds(payment_attempt_id, order_id, amount_kobo, reason)
+    INSERT INTO public.payment_refunds(payment_attempt_id, order_id, amount_kobo, idempotency_key, reason)
     VALUES (
-      p_attempt_id, v_order.id, v_attempt.amount_kobo,
+      p_attempt_id, v_order.id, v_attempt.amount_kobo, 'automatic-' || p_attempt_id::text,
       CASE WHEN v_order.payment_status = 'paid'
         THEN 'Duplicate successful payment requires reconciliation.'
         ELSE 'Payment succeeded after the order was no longer payable.'
       END
     )
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT (idempotency_key) DO NOTHING;
 
     RETURN jsonb_build_object(
       'status', CASE WHEN v_order.payment_status = 'paid' THEN 'duplicate_payment' ELSE 'late_payment' END,
