@@ -86,32 +86,27 @@ async function createCheckout(req, res, next) {
             return res.status(400).json({ error: 'Your account needs an email address before online payment.' });
         }
 
-        const { data: existing, error: existingError } = await supabase.from('payment_attempts')
-            .select('id,tx_ref,checkout_url,status,amount_kobo')
-            .eq('order_id', order.id).in('status', ['initiating','pending'])
-            .order('created_at', { ascending: false }).limit(1).maybeSingle();
-        if (existingError) throw existingError;
-        if (existing?.checkout_url) {
-            return res.json({ success: true, checkout_url: existing.checkout_url, tx_ref: existing.tx_ref, reused: true });
-        }
-        if (existing) {
-            return res.status(409).json({ error: 'A payment session is already being prepared. Refresh in a moment.' });
-        }
-
         const txRef = `CRAVIO-${order.id}-${randomUUID()}`;
-        const { data: attempt, error: insertError } = await supabase.from('payment_attempts').insert({
-            order_id: order.id,
-            customer_id: req.customer.id,
-            tx_ref: txRef,
-            amount_kobo: Number(order.total_price),
-            currency: 'NGN',
-            status: 'initiating',
-        }).select('*').single();
-        if (insertError) {
-            if (insertError.code === '23505') {
-                return res.status(409).json({ error: 'A payment session is already active. Refresh and try again.' });
+        const { data: attemptResult, error: attemptError } = await supabase.rpc('create_flutterwave_payment_attempt', {
+            p_order_id: order.id,
+            p_customer_id: req.customer.id,
+            p_tx_ref: txRef,
+        });
+        if (attemptError) {
+            if (attemptError.code === 'P0001') return res.status(409).json({ error: attemptError.message });
+            if (attemptError.code === 'P0002') return res.status(404).json({ error: 'Order not found.' });
+            throw attemptError;
+        }
+        if (attemptResult?.already_paid) {
+            return res.json({ success: true, already_paid: true, order_id: order.id });
+        }
+        const attempt = attemptResult?.attempt;
+        if (!attempt) throw new Error('Payment attempt could not be created.');
+        if (attemptResult.existing) {
+            if (attempt.checkout_url) {
+                return res.json({ success: true, checkout_url: attempt.checkout_url, tx_ref: attempt.tx_ref, reused: true });
             }
-            throw insertError;
+            return res.status(409).json({ error: 'A payment session is already being prepared. Refresh in a moment.' });
         }
 
         try {
