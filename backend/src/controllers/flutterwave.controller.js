@@ -12,6 +12,13 @@ function isSuccessful(data) {
 async function applyVerifiedTransaction(attempt, providerResponse) {
     const data = flutterwave.transactionData(providerResponse);
     if (!data || !isSuccessful(data)) {
+        const status = String(data?.status || '').toLowerCase();
+        if (['failed','cancelled','canceled'].includes(status)) {
+            const { error } = await supabase.from('payment_attempts')
+                .update({ status: 'failed', provider_payload: data, verified_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+                .eq('id', attempt.id).in('status', ['initiating','pending']);
+            if (error) throw error;
+        }
         return { ok: false, reason: 'Flutterwave has not confirmed a successful payment.' };
     }
 
