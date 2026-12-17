@@ -142,7 +142,7 @@ async function verifyCustomerPayment(req, res, next) {
         const orderId = Number(req.params.orderId);
         const transactionId = String(req.body?.transaction_id || req.query?.transaction_id || '');
         const txRef = String(req.body?.tx_ref || req.query?.tx_ref || '');
-        if (!Number.isSafeInteger(orderId) || orderId <= 0 || !/^\d+$/.test(transactionId)) {
+        if (!Number.isSafeInteger(orderId) || orderId <= 0 || !/^\d+$/.test(transactionId) || !txRef) {
             return res.status(400).json({ error: 'A valid order, transaction ID and payment reference are required.' });
         }
 
