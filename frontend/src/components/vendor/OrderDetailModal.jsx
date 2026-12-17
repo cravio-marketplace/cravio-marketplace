@@ -73,7 +73,7 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
             title={`Order #${orderId}`}
             size="lg"
             footer={
-                order && order.status !== 'completed' && (
+                order && order.status !== 'completed' && !(order.payment_method === 'flutterwave' && order.payment_status !== 'paid') && (
                     <Button onClick={handleAction} loading={actionLoading}>
                         {order.status === 'pending' ? 'Accept Order' :
                          order.status === 'accepted' ? 'Mark as Ready' :
@@ -99,7 +99,7 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
                             <CreditCard size={20} className="text-gray-400" />
                             <div>
                                 <p className="text-xs text-gray-500 uppercase font-bold">Payment</p>
-                                <p className="text-sm font-semibold text-gray-900">{order.payment_method || 'Not specified'}</p>
+                                <p className="text-sm font-semibold text-gray-900">{order.payment_method || 'Not specified'}{order.payment_status ? ` · ${order.payment_status.replace(/_/g, ' ')}` : ''}</p>
                             </div>
                         </div>
                     </div>

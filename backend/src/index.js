@@ -18,6 +18,8 @@ const keywordsRoutes = require('./routes/keywords');
 const featuredRoutes = require('./routes/featured');
 const supportRoutes = require('./routes/support');
 const adminRoutes = require('./routes/admin');
+const paymentRoutes = require('./routes/payments');
+const { sweepExpiredFlutterwaveOrders, sweepPendingFlutterwaveRefunds } = require('./controllers/flutterwave.controller');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -34,8 +36,7 @@ const defaultAllowedOrigins = [
     'https://cravio-main-marketplace-git-main-cravio-marketplace.vercel.app',
 ];
 
-const configuredOrigins = (process.env.FRONTEND_URL || '')
-    .split(',')
+const configuredOrigins = [...(process.env.FRONTEND_URL || '').split(','), ...(process.env.CUSTOMER_APP_URL || '').split(',')]
     .map((origin) => origin.trim().replace(/\/+$/, ''))
     .filter(Boolean);
 
@@ -78,6 +79,7 @@ app.use('/api/vendor/keywords', keywordsRoutes);
 app.use('/api/vendor/featured', featuredRoutes);
 app.use('/api/support', supportRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/payments', paymentRoutes);
 
 app.get('/', (_req, res) => res.json({ message: 'Cravio API running', version: '2.1' }));
 app.get('/health', async (_req, res) => {
@@ -90,6 +92,18 @@ app.get('/health', async (_req, res) => {
 
 app.use((req, res) => res.status(404).json({ error: `Route ${req.method} ${req.originalUrl} not found` }));
 app.use(errorHandler);
+
+// Recheck expired online orders in the backend process. The expiry RPC is locked
+// and idempotent, so multiple API instances cannot release stock twice.
+const paymentExpiryTimer = setInterval(() => {
+    sweepExpiredFlutterwaveOrders().catch((error) => {
+        console.error('[Flutterwave expiry] Sweep failed:', error.message);
+    });
+    sweepPendingFlutterwaveRefunds().catch((error) => {
+        console.error('[Flutterwave refunds] Sweep failed:', error.message);
+    });
+}, 60 * 1000);
+paymentExpiryTimer.unref?.();
 
 app.listen(PORT, () => {
     console.log(`Cravio backend running on port ${PORT}`);
