@@ -39,6 +39,9 @@ CREATE INDEX IF NOT EXISTS payment_attempts_order_idx
 CREATE INDEX IF NOT EXISTS payment_attempts_pending_idx
   ON public.payment_attempts(status, created_at)
   WHERE status IN ('initiating','pending');
+CREATE UNIQUE INDEX IF NOT EXISTS payment_attempts_one_active_per_order_idx
+  ON public.payment_attempts(order_id)
+  WHERE status IN ('initiating','pending');
 
 CREATE TABLE IF NOT EXISTS public.payment_webhook_events (
   id bigserial PRIMARY KEY,
