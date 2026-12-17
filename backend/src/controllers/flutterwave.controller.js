@@ -338,6 +338,9 @@ async function reconcileRefundRecord(refund) {
     if (refund.provider_ref) {
         const response = await flutterwave.getRefund(refund.provider_ref);
         const data = response?.data || response;
+        if (data?.amount_refunded !== undefined && flutterwave.amountToKobo(data.amount_refunded) !== Number(refund.amount_kobo)) {
+            throw new Error('Flutterwave refund amount does not match the reserved refund amount.');
+        }
         const status = normalizeRefundStatus(data?.status);
         const { data: saved, error } = await supabase.from('payment_refunds')
             .update({ status, provider_payload: data, updated_at: new Date().toISOString() })
@@ -380,6 +383,10 @@ async function processRefundRecord(refund) {
             await supabase.from('payment_refunds')
                 .update({ provider_payload: response, updated_at: new Date().toISOString() })
                 .eq('id', claimed.id);
+            return { ...claimed, status: 'processing' };
+        }
+        if (data.amount_refunded !== undefined && flutterwave.amountToKobo(data.amount_refunded) !== Number(claimed.amount_kobo)) {
+            await supabase.from('payment_refunds').update({ provider_payload: { ...safeTransactionPayload(data), refund_error: 'Provider refund amount mismatch.' }, updated_at: new Date().toISOString() }).eq('id', claimed.id);
             return { ...claimed, status: 'processing' };
         }
         const { data: updated, error: updateError } = await supabase.from('payment_refunds')
