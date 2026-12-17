@@ -192,6 +192,10 @@ BEGIN
           'Automatic refund because the paid order was cancelled or unfulfilled.'
         )
         ON CONFLICT (idempotency_key) DO NOTHING;
+        IF v_refundable + v_reserved >= v_attempt.amount_kobo THEN
+          UPDATE public.orders SET payment_status = 'refund_pending', updated_at = now()
+          WHERE id = NEW.id AND payment_status = 'paid';
+        END IF;
       END IF;
     END IF;
   END IF;
