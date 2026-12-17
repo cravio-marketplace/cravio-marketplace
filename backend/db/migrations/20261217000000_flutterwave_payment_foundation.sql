@@ -300,6 +300,58 @@ GRANT EXECUTE ON FUNCTION public.create_customer_order_with_payment(
   integer, bigint, bigint, boolean, integer, integer, bigint, integer
 ) TO service_role;
 
+-- Serialize payment-attempt creation with expiry and payment confirmation by locking the order first.
+CREATE OR REPLACE FUNCTION public.create_flutterwave_payment_attempt(
+  p_order_id bigint,
+  p_customer_id uuid,
+  p_tx_ref text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+DECLARE
+  v_order public.orders%rowtype;
+  v_attempt public.payment_attempts%rowtype;
+BEGIN
+  SELECT * INTO v_order
+  FROM public.orders
+  WHERE id = p_order_id AND customer_id = p_customer_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Order not found.' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_order.payment_method <> 'flutterwave'
+     OR v_order.payment_status <> 'unpaid'
+     OR v_order.status <> 'pending'
+     OR v_order.payment_expires_at IS NULL
+     OR v_order.payment_expires_at <= now() THEN
+    RAISE EXCEPTION 'This payment window has expired or the order is no longer payable.' USING ERRCODE = 'P0001';
+  END IF;
+
+  SELECT * INTO v_attempt
+  FROM public.payment_attempts
+  WHERE order_id = v_order.id AND status IN ('initiating','pending')
+  ORDER BY created_at DESC
+  LIMIT 1
+  FOR UPDATE;
+
+  IF FOUND THEN
+    RETURN jsonb_build_object('existing', true, 'attempt', to_jsonb(v_attempt));
+  END IF;
+
+  INSERT INTO public.payment_attempts(order_id, customer_id, tx_ref, amount_kobo, currency, status)
+  VALUES (v_order.id, p_customer_id, p_tx_ref, v_order.total_price, 'NGN', 'initiating')
+  RETURNING * INTO v_attempt;
+
+  RETURN jsonb_build_object('existing', false, 'attempt', to_jsonb(v_attempt));
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.create_flutterwave_payment_attempt(bigint, uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.create_flutterwave_payment_attempt(bigint, uuid, text) TO service_role;
 -- Apply a server-verified Flutterwave transaction exactly once.
 -- Provider verification (status, reference, amount and currency) must happen in the API first.
 CREATE OR REPLACE FUNCTION public.apply_flutterwave_payment(
@@ -317,9 +369,27 @@ AS $$
 DECLARE
   v_attempt public.payment_attempts%rowtype;
   v_order public.orders%rowtype;
+  v_order_id bigint;
 BEGIN
   IF p_attempt_id IS NULL OR p_transaction_id IS NULL OR p_gateway_fee_kobo < 0 THEN
     RAISE EXCEPTION 'Invalid verified payment details.' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT order_id INTO v_order_id
+  FROM public.payment_attempts
+  WHERE id = p_attempt_id;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Payment attempt not found.' USING ERRCODE = 'P0002';
+  END IF;
+
+  SELECT * INTO v_order
+  FROM public.orders
+  WHERE id = v_order_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Order not found.' USING ERRCODE = 'P0002';
   END IF;
 
   SELECT * INTO v_attempt
@@ -329,15 +399,6 @@ BEGIN
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Payment attempt not found.' USING ERRCODE = 'P0002';
-  END IF;
-
-  SELECT * INTO v_order
-  FROM public.orders
-  WHERE id = v_attempt.order_id
-  FOR UPDATE;
-
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Order not found.' USING ERRCODE = 'P0002';
   END IF;
 
   IF v_attempt.status IN ('paid','refunded') AND v_attempt.transaction_id = p_transaction_id THEN
