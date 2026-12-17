@@ -380,7 +380,7 @@ BEGIN
     );
   END IF;
 
-  IF v_attempt.status NOT IN ('initiating','pending') THEN
+  IF v_attempt.status NOT IN ('initiating','pending','failed') THEN
     RAISE EXCEPTION 'This payment attempt is no longer payable.' USING ERRCODE = 'P0001';
   END IF;
 
