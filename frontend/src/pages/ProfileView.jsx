@@ -26,7 +26,6 @@ const TABS = [
 
 export default function ProfileView() {
     const { vendor, refreshVendor } = useAuth();
-    const { menu, loading, refresh, remove, setAvailability, restock } = useMenu();
     const [tab, setTab] = useState('info');
     const [editing, setEditing] = useState(false);
 
@@ -118,19 +117,7 @@ export default function ProfileView() {
                 </Card>
             )}
 
-            {tab === 'menu' && (
-                <MenuGrid
-                    menu={menu}
-                    onAdd={() => {}}
-                    onEdit={() => {}}
-                    onDelete={async (i) => {
-                        if (!window.confirm(`Delete ${i.name}?`)) return;
-                        await remove(i.id);
-                    }}
-                    onToggleAvailability={(i) => setAvailability(i.id, !i.available)}
-                    onRestock={(id, q) => restock(id, q)}
-                />
-            )}
+            {tab === 'menu' && <ProfileMenuTab />}
 
             {tab === 'reviews' && (
                 <Card className="p-8 text-center text-sm text-gray-500">
@@ -165,5 +152,24 @@ function Info({ icon: Icon, label, value }) {
                 <div className="text-sm font-medium text-gray-900 mt-0.5">{value || '—'}</div>
             </div>
         </div>
+    );
+}
+
+
+function ProfileMenuTab() {
+    const { menu, loading, remove, setAvailability, restock } = useMenu();
+    if (loading) return <Card className="p-8 text-center text-sm text-gray-500">Loading your menu…</Card>;
+    return (
+        <MenuGrid
+            menu={menu}
+            onAdd={() => {}}
+            onEdit={() => {}}
+            onDelete={async (item) => {
+                if (!window.confirm('Delete ' + item.name + '?')) return;
+                await remove(item.id);
+            }}
+            onToggleAvailability={(item) => setAvailability(item.id, !item.available)}
+            onRestock={(id, quantity) => restock(id, quantity)}
+        />
     );
 }
