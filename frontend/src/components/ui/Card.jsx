@@ -5,6 +5,7 @@ export default function Card({
   title,
   description,
   action,
+  id,
   as: Tag = 'div',
 }) {
   const padCls = {
@@ -15,7 +16,7 @@ export default function Card({
   }[padding];
 
   return (
-    <Tag className={`bg-white rounded-2xl shadow-soft ${className}`}>
+    <Tag id={id} className={`bg-white rounded-2xl shadow-soft ${className}`}>
       {(title || action) && (
         <div className={`flex items-start justify-between gap-4 ${padding === 'none' ? 'p-6' : padCls} border-b border-gray-100`}>
           <div>
