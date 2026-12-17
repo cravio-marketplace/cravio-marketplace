@@ -239,7 +239,7 @@ DECLARE
   v_duplicate boolean;
   v_cash_cap bigint;
 BEGIN
-  IF p_payment_method NOT IN ('cash','flutterwave') THEN
+  IF p_payment_method IS NULL OR p_payment_method NOT IN ('cash','flutterwave') THEN
     RAISE EXCEPTION 'Unsupported payment method.' USING ERRCODE = '22023';
   END IF;
 
@@ -315,6 +315,10 @@ DECLARE
   v_order public.orders%rowtype;
   v_attempt public.payment_attempts%rowtype;
 BEGIN
+  IF p_tx_ref IS NULL OR NULLIF(btrim(p_tx_ref), '') IS NULL THEN
+    RAISE EXCEPTION 'A payment reference is required.' USING ERRCODE = '22023';
+  END IF;
+
   SELECT * INTO v_order
   FROM public.orders
   WHERE id = p_order_id AND customer_id = p_customer_id
