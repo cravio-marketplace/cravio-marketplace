@@ -19,7 +19,7 @@ const featuredRoutes = require('./routes/featured');
 const supportRoutes = require('./routes/support');
 const adminRoutes = require('./routes/admin');
 const paymentRoutes = require('./routes/payments');
-const { sweepExpiredFlutterwaveOrders } = require('./controllers/flutterwave.controller');
+const { sweepExpiredFlutterwaveOrders, sweepPendingFlutterwaveRefunds } = require('./controllers/flutterwave.controller');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -99,6 +99,9 @@ app.use(errorHandler);
 const paymentExpiryTimer = setInterval(() => {
     sweepExpiredFlutterwaveOrders().catch((error) => {
         console.error('[Flutterwave expiry] Sweep failed:', error.message);
+    });
+    sweepPendingFlutterwaveRefunds().catch((error) => {
+        console.error('[Flutterwave refunds] Sweep failed:', error.message);
     });
 }, 60 * 1000);
 paymentExpiryTimer.unref?.();
