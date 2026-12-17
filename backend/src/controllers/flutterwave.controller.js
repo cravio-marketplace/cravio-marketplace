@@ -398,9 +398,15 @@ async function processRefundRecord(refund) {
 
 async function listAdminRefunds(req, res, next) {
     try {
-        const { data, error } = await supabase.from('payment_refunds')
+        let query = supabase.from('payment_refunds')
             .select('*,payment_attempts(tx_ref,transaction_id,amount_kobo)')
             .order('created_at', { ascending: false }).limit(100);
+        if (req.query.order_id !== undefined) {
+            const orderId = Number(req.query.order_id);
+            if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ error: 'Invalid order ID.' });
+            query = query.eq('order_id', orderId);
+        }
+        const { data, error } = await query;
         if (error) throw error;
         return res.json({ success: true, refunds: data || [] });
     } catch (error) { return next(error); }
