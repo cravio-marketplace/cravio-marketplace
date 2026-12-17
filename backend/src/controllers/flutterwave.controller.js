@@ -259,9 +259,165 @@ async function sweepExpiredFlutterwaveOrders() {
     }
 }
 
+function normalizeRefundStatus(status) {
+    const value = String(status || '').toLowerCase();
+    if (['completed-bank-transfer','completed-momo','completed-mpgs','completed-offline','completed-preauth','succeeded','successful'].includes(value)) return 'succeeded';
+    if (['failed','cancelled','canceled'].includes(value)) return 'failed';
+    return 'processing';
+}
+
+async function reconcileRefundRecord(refund) {
+    if (!refund.provider_ref) return refund;
+    const response = await flutterwave.getRefund(refund.provider_ref);
+    const data = response?.data || response;
+    const status = normalizeRefundStatus(data?.status);
+    const { data: updated, error } = await supabase.from('payment_refunds')
+        .update({ status, provider_payload: data, updated_at: new Date().toISOString() })
+        .eq('id', refund.id).select('*').single();
+    if (error) throw error;
+
+    if (status === 'succeeded') {
+        const { data: rows, error: sumError } = await supabase.from('payment_refunds')
+            .select('amount_kobo').eq('payment_attempt_id', refund.payment_attempt_id).eq('status', 'succeeded');
+        if (sumError) throw sumError;
+        const refundedKobo = (rows || []).reduce((total, row) => total + Number(row.amount_kobo || 0), 0);
+        const { data: attempt, error: attemptError } = await supabase.from('payment_attempts')
+            .select('id,order_id,amount_kobo').eq('id', refund.payment_attempt_id).single();
+        if (attemptError) throw attemptError;
+        if (refundedKobo >= Number(attempt.amount_kobo)) {
+            await supabase.from('payment_attempts').update({ status: 'refunded', updated_at: new Date().toISOString() }).eq('id', attempt.id);
+            await supabase.from('orders').update({ payment_status: 'refunded', updated_at: new Date().toISOString() }).eq('id', attempt.order_id);
+        }
+    }
+    return updated;
+}
+
+async function processRefundRecord(refund) {
+    if (refund.provider_ref) return reconcileRefundRecord(refund);
+
+    const { data: claimed, error: claimError } = await supabase.from('payment_refunds')
+        .update({ status: 'processing', updated_at: new Date().toISOString() })
+        .eq('id', refund.id).eq('status', 'pending').select('*').maybeSingle();
+    if (claimError) throw claimError;
+    if (!claimed) return refund;
+
+    const { data: attempt, error: attemptError } = await supabase.from('payment_attempts')
+        .select('transaction_id').eq('id', claimed.payment_attempt_id).single();
+    if (attemptError) throw attemptError;
+    if (!attempt.transaction_id) {
+        await supabase.from('payment_refunds')
+            .update({ status: 'failed', provider_payload: { error: 'Original Flutterwave transaction ID is missing.' }, updated_at: new Date().toISOString() })
+            .eq('id', claimed.id);
+        return { ...claimed, status: 'failed' };
+    }
+
+    try {
+        const response = await flutterwave.refundTransaction(
+            attempt.transaction_id,
+            claimed.amount_kobo,
+            String(claimed.reason || 'Cravio order refund').slice(0, 200),
+        );
+        const data = response?.data || null;
+        if (response?.status !== 'success' || !data?.id) {
+            // The request may have reached Flutterwave. Leave it processing for manual reconciliation.
+            await supabase.from('payment_refunds')
+                .update({ provider_payload: response, updated_at: new Date().toISOString() })
+                .eq('id', claimed.id);
+            return { ...claimed, status: 'processing' };
+        }
+        const { data: updated, error: updateError } = await supabase.from('payment_refunds')
+            .update({
+                provider_ref: String(data.id),
+                status: normalizeRefundStatus(data.status),
+                provider_payload: data,
+                updated_at: new Date().toISOString(),
+            })
+            .eq('id', claimed.id).select('*').single();
+        if (updateError) throw updateError;
+        if (updated.status === 'succeeded') return reconcileRefundRecord(updated);
+        return updated;
+    } catch (error) {
+        // Never automatically repeat a refund request after an ambiguous network failure.
+        await supabase.from('payment_refunds')
+            .update({ provider_payload: { error: String(error.message || 'Refund request failed').slice(0, 500) }, updated_at: new Date().toISOString() })
+            .eq('id', claimed.id);
+        return { ...claimed, status: 'processing' };
+    }
+}
+
+async function listAdminRefunds(req, res, next) {
+    try {
+        const { data, error } = await supabase.from('payment_refunds')
+            .select('*,payment_attempts(tx_ref,transaction_id,amount_kobo)')
+            .order('created_at', { ascending: false }).limit(100);
+        if (error) throw error;
+        return res.json({ success: true, refunds: data || [] });
+    } catch (error) { return next(error); }
+}
+
+async function requestAdminRefund(req, res, next) {
+    try {
+        const orderId = Number(req.params.orderId);
+        const amountKobo = Number(req.body?.amount_kobo);
+        const reason = String(req.body?.reason || '').trim().slice(0, 300);
+        if (!Number.isSafeInteger(orderId) || orderId <= 0 || !Number.isSafeInteger(amountKobo) || amountKobo < 10000 || !reason) {
+            return res.status(400).json({ error: 'Provide a valid order, refund amount (minimum ₦100) and reason.' });
+        }
+
+        const { data: order, error: orderError } = await supabase.from('orders')
+            .select('id,payment_method,payment_status').eq('id', orderId).maybeSingle();
+        if (orderError) throw orderError;
+        if (!order || order.payment_method !== 'flutterwave' || !['paid','refunded'].includes(order.payment_status)) {
+            return res.status(409).json({ error: 'Only successfully paid Flutterwave orders can be refunded.' });
+        }
+
+        const { data: attempt, error: attemptError } = await supabase.from('payment_attempts')
+            .select('id,amount_kobo,transaction_id,status').eq('order_id', orderId)
+            .in('status', ['paid','refunded']).order('verified_at', { ascending: false }).limit(1).maybeSingle();
+        if (attemptError) throw attemptError;
+        if (!attempt?.transaction_id) return res.status(409).json({ error: 'The verified Flutterwave transaction is unavailable.' });
+
+        const { data: priorRefunds, error: priorError } = await supabase.from('payment_refunds')
+            .select('amount_kobo,status').eq('payment_attempt_id', attempt.id)
+            .in('status', ['pending','processing','succeeded']);
+        if (priorError) throw priorError;
+        const alreadyRefunded = (priorRefunds || []).reduce((total, row) => total + Number(row.amount_kobo || 0), 0);
+        const remaining = Number(attempt.amount_kobo) - alreadyRefunded;
+        if (amountKobo > remaining) return res.status(409).json({ error: 'Refund amount exceeds the remaining refundable balance.' });
+
+        const { data: refund, error: insertError } = await supabase.from('payment_refunds').insert({
+            payment_attempt_id: attempt.id,
+            order_id: orderId,
+            amount_kobo: amountKobo,
+            idempotency_key: 'admin-' + randomUUID(),
+            reason,
+        }).select('*').single();
+        if (insertError) throw insertError;
+        const processed = await processRefundRecord(refund);
+        return res.status(202).json({ success: true, refund: processed });
+    } catch (error) {
+        return next(error);
+    }
+}
+
+async function sweepPendingFlutterwaveRefunds() {
+    const { data: refunds, error } = await supabase.from('payment_refunds')
+        .select('*')
+        .or('status.eq.pending,and(status.eq.processing,provider_ref.not.is.null)')
+        .order('created_at', { ascending: true }).limit(25);
+    if (error) throw error;
+    for (const refund of refunds || []) {
+        try { await processRefundRecord(refund); }
+        catch (error) { console.error('[Flutterwave refunds] Reconciliation failed:', refund.id, error.message); }
+    }
+}
+
 module.exports = {
     createCheckout,
     verifyCustomerPayment,
     flutterwaveWebhook,
     sweepExpiredFlutterwaveOrders,
+    sweepPendingFlutterwaveRefunds,
+    listAdminRefunds,
+    requestAdminRefund,
 };
