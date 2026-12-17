@@ -2,7 +2,7 @@ const supabase = require('../config/supabase');
 const flutterwave = require('../services/flutterwave');
 const { randomUUID } = require('node:crypto');
 
-const FRONTEND_URL = (process.env.FRONTEND_URL || 'https://cravio-main-marketplace.vercel.app')
+const FRONTEND_URL = (process.env.CUSTOMER_APP_URL || 'https://cravio-main-marketplace.vercel.app')
     .split(',')[0].trim().replace(/\/+$/, '');
 
 function isSuccessful(data) {
@@ -141,8 +141,9 @@ async function verifyCustomerPayment(req, res, next) {
     try {
         const orderId = Number(req.params.orderId);
         const transactionId = String(req.body?.transaction_id || req.query?.transaction_id || '');
+        const txRef = String(req.body?.tx_ref || req.query?.tx_ref || '');
         if (!Number.isSafeInteger(orderId) || orderId <= 0 || !/^\d+$/.test(transactionId)) {
-            return res.status(400).json({ error: 'A valid order and Flutterwave transaction ID are required.' });
+            return res.status(400).json({ error: 'A valid order, transaction ID and payment reference are required.' });
         }
 
         const { data: order, error: orderError } = await supabase.from('orders')
