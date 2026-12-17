@@ -136,10 +136,28 @@ async function createCheckout(req, res, next) {
                 throw new Error('Flutterwave did not return a valid checkout link.');
             }
 
-            const { error: updateError } = await supabase.from('payment_attempts')
+            const { data: latestOrder, error: latestOrderError } = await supabase.from('orders')
+                .select('payment_status,status,payment_expires_at')
+                .eq('id', order.id).eq('customer_id', req.customer.id).maybeSingle();
+            if (latestOrderError) throw latestOrderError;
+            if (latestOrder?.payment_status === 'paid') {
+                return res.json({ success: true, already_paid: true, order_id: order.id });
+            }
+            if (!latestOrder || latestOrder.status !== 'pending' || !latestOrder.payment_expires_at || new Date(latestOrder.payment_expires_at).getTime() <= Date.now()) {
+                await supabase.from('payment_attempts').update({ status: 'expired', updated_at: new Date().toISOString() })
+                    .eq('id', attempt.id).eq('status', 'initiating');
+                return res.status(409).json({ error: 'The payment window expired while checkout was being prepared. Please place a new order.' });
+            }
+
+            const { data: updatedAttempt, error: updateError } = await supabase.from('payment_attempts')
                 .update({ checkout_url: checkoutUrl, status: 'pending', provider_payload: initialized.data, updated_at: new Date().toISOString() })
-                .eq('id', attempt.id).eq('status', 'initiating');
+                .eq('id', attempt.id).eq('status', 'initiating').select('id').maybeSingle();
             if (updateError) throw updateError;
+            if (!updatedAttempt) {
+                const { data: currentAttempt } = await supabase.from('payment_attempts').select('status').eq('id', attempt.id).maybeSingle();
+                if (currentAttempt?.status === 'paid') return res.json({ success: true, already_paid: true, order_id: order.id });
+                return res.status(409).json({ error: 'This payment attempt is no longer active. Refresh your order.' });
+            }
             return res.status(201).json({ success: true, checkout_url: checkoutUrl, tx_ref: txRef });
         } catch (providerError) {
             await supabase.from('payment_attempts')
