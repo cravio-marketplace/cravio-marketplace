@@ -9,6 +9,24 @@ ALTER TABLE public.orders
   ADD COLUMN IF NOT EXISTS gateway_fee_kobo bigint NOT NULL DEFAULT 0
     CHECK (gateway_fee_kobo >= 0);
 
+-- An unpaid Flutterwave order expiring is not a fee refund: no customer payment was captured.
+-- Preserve the existing cash behavior while marking fees reversed for paid online orders.
+CREATE OR REPLACE FUNCTION public.mark_order_service_fee_refunded()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+BEGIN
+  IF NEW.status IN ('cancelled','rejected','unfulfilled')
+     AND OLD.status IS DISTINCT FROM NEW.status
+     AND COALESCE(NEW.service_fee, 0) > 0
+     AND NEW.service_fee_refunded_at IS NULL
+     AND (NEW.payment_method IS DISTINCT FROM 'flutterwave' OR NEW.payment_status = 'paid') THEN
+    NEW.service_fee_refunded_at := now();
+  END IF;
+  RETURN NEW;
+END;
+$;
+
 CREATE INDEX IF NOT EXISTS orders_unpaid_flutterwave_expiry_idx
   ON public.orders(payment_expires_at)
   WHERE payment_method = 'flutterwave'
