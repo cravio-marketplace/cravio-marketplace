@@ -323,6 +323,10 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Order not found.' USING ERRCODE = 'P0002';
   END IF;
+  IF v_order.payment_status = 'paid' THEN
+    RETURN jsonb_build_object('already_paid', true, 'order_id', v_order.id);
+  END IF;
+
   IF v_order.payment_method <> 'flutterwave'
      OR v_order.payment_status <> 'unpaid'
      OR v_order.status <> 'pending'
