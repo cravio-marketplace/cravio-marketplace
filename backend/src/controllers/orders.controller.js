@@ -51,7 +51,7 @@ async function accept(req, res) {
         .eq('id', req.params.orderId)
         .eq('vendor_id', req.vendor.id)
         .eq('status', 'pending')
-        .or('payment_method.eq.cash,and(payment_method.eq.flutterwave,payment_status.in.(paid,refunded))')
+        .or('payment_method.eq.cash,and(payment_method.eq.flutterwave,payment_status.eq.paid))
         .select()
         .maybeSingle();
 
