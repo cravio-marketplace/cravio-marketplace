@@ -61,7 +61,7 @@ async function verifyByReference(txRef) {
 async function refundTransaction(transactionId, amountKobo, comments) {
     return request(`/transactions/${encodeURIComponent(String(transactionId))}/refund`, {
         method: 'POST',
-        body: JSON.stringify({ amount: (Number(amountKobo) / 100).toFixed(2), comments }),
+        body: JSON.stringify({ amount: Number((Number(amountKobo) / 100).toFixed(2)), comments }),
     });
 }
 
