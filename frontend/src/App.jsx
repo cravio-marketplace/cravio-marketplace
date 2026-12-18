@@ -19,6 +19,7 @@ import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import EmailConfirmed from './pages/EmailConfirmed';
 import Dashboard from './pages/Dashboard/Dashboard';
+import NotFound from './pages/NotFound';
 
 /**
  * Gate the dashboard behind an approved vendor. Pending and rejected vendors
@@ -100,7 +101,7 @@ function Shell() {
 
             {/* Default + catch-all */}
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            <Route path="*" element={<Navigate to="/login" replace />} />
+            <Route path="*" element={<NotFound />} />
         </Routes>
     );
 }

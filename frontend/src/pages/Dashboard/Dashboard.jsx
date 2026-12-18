@@ -28,13 +28,14 @@ import { useOrders } from '../../hooks/useOrders';
 import { useMenu } from '../../hooks/useMenu';
 import { useAuth } from '../../contexts/AuthContext';
 import { fetchDashboard } from '../../api/vendor';
-import { createItem, updateItem, deleteItem } from '../../api/menu';
+import { createItem, updateItem, deleteItem, fetchCategories } from '../../api/menu';
 import AnalyticsView from '../AnalyticsView';
 import CategoriesView from '../CategoriesView';
 import FeaturedView from '../FeaturedView';
 import SupportView from '../SupportView';
 import SettingsView from '../SettingsView';
 import ProfileView from '../ProfileView';
+import VendorGettingStarted from '../VendorGettingStarted';
 import LoadingState from '../../components/ui/LoadingState';
 import ErrorState from '../../components/ui/ErrorState';
 import Card from '../../components/common/Card';
@@ -179,6 +180,13 @@ export default function Dashboard() {
     const [stats, setStats] = useState(null);
     const [lowStock, setLowStock] = useState([]);
     const [statsError, setStatsError] = useState(false);
+    const [categories, setCategories] = useState([]);
+
+    useEffect(() => {
+        if (!vendor?.id) return;
+        const tutorialKey = `cravio_vendor_tutorial_v1_${vendor.id}`;
+        if (!window.localStorage.getItem(tutorialKey)) setActiveView('guide');
+    }, [vendor?.id]);
 
     const {
         orders,
@@ -188,6 +196,25 @@ export default function Dashboard() {
         realtimeStatus,
     } = useOrders(vendor?.id);
     const { menu, refresh: refreshMenu, remove, setAvailability, restock } = useMenu();
+    const knownCategories = new Set(categories.map((category) => category.name));
+    const menuCategories = [
+        ...categories,
+        ...[...new Set(menu.map((item) => item.category).filter(Boolean))]
+            .filter((name) => !knownCategories.has(name))
+            .map((name) => ({ id: `legacy-${name}`, name })),
+    ];
+
+    useEffect(() => {
+        let active = true;
+        fetchCategories()
+            .then(({ data }) => {
+                if (active) setCategories(Array.isArray(data?.categories) ? data.categories : []);
+            })
+            .catch(() => {
+                if (active) setCategories([]);
+            });
+        return () => { active = false; };
+    }, []);
 
     const loadDashboard = useCallback(async () => {
         if (!vendor?.id) return;
@@ -315,7 +342,7 @@ export default function Dashboard() {
                     {activeView === 'menu' && (
                         <MenuGrid
                             menu={menu}
-                            categories={[]}
+                            categories={menuCategories}
                             onAdd={() => setShowAddItem(true)}
                             onEdit={setEditingItem}
                             onDelete={handleDelete}
@@ -333,6 +360,16 @@ export default function Dashboard() {
                     )}
                     {activeView === 'profile' && (
                         <ProfileView vendor={vendor} setVendor={updateVendor} />
+                    )}
+                    {activeView === 'guide' && (
+                        <VendorGettingStarted
+                            onClose={() => {
+                                if (vendor?.id) {
+                                    window.localStorage.setItem(`cravio_vendor_tutorial_v1_${vendor.id}`, 'complete');
+                                }
+                                setActiveView('orders');
+                            }}
+                        />
                     )}
                 </main>
             </div>

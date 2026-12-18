@@ -13,6 +13,7 @@ import {
     Headphones,
     Settings,
     User,
+    BookOpen,
 } from 'lucide-react';
 
 const MENU_GROUPS = [
@@ -21,6 +22,7 @@ const MENU_GROUPS = [
         items: [
             { id: 'orders', label: 'Orders', icon: ShoppingBag },
             { id: 'menu', label: 'Menu', icon: MenuIcon },
+            { id: 'guide', label: 'Getting started', icon: BookOpen },
         ],
     },
     {
@@ -49,7 +51,6 @@ const MENU_GROUPS = [
 export default function Sidebar({ activeView, setActiveView }) {
     return (
         <>
-            {/* Desktop rail */}
             <aside className="hidden md:flex w-64 flex-col border-r border-gray-100 bg-white">
                 <div className="px-6 py-5 border-b border-gray-100">
                     <img src="/brand/logo-primary.png" alt="Cravio" className="h-8 w-auto max-w-[172px] object-contain object-left" />
@@ -87,10 +88,9 @@ export default function Sidebar({ activeView, setActiveView }) {
                 </div>
             </aside>
 
-            {/* Mobile bottom nav (first 5 items) */}
             <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-100 shadow-large">
-                <div className="grid grid-cols-5">
-                    {MENU_GROUPS.flatMap(g => g.items).slice(0, 5).map((item) => {
+                <div className="grid grid-cols-6">
+                    {MENU_GROUPS.flatMap((group) => group.items).slice(0, 6).map((item) => {
                         const Icon = item.icon;
                         const active = activeView === item.id;
                         return (
@@ -102,7 +102,7 @@ export default function Sidebar({ activeView, setActiveView }) {
                                 }`}
                             >
                                 <Icon size={20} />
-                                <span>{item.label}</span>
+                                <span>{item.id === 'guide' ? 'Guide' : item.label}</span>
                             </button>
                         );
                     })}
