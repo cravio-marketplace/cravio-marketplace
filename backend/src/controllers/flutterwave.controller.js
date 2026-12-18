@@ -2,7 +2,7 @@ const supabase = require('../config/supabase');
 const flutterwave = require('../services/flutterwave');
 const { randomUUID } = require('node:crypto');
 
-const FRONTEND_URL = (process.env.CUSTOMER_APP_URL || 'https://cravio-main-marketplace.vercel.app')
+const FRONTEND_URL = (process.env.CUSTOMER_APP_URL || process.env.FRONTEND_URL || 'https://cravio-main-marketplace.vercel.app')
     .split(',')[0].trim().replace(/\/+$/, '');
 
 function isSuccessful(data) {
