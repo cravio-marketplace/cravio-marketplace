@@ -341,6 +341,16 @@ export default function Dashboard() {
                     {activeView === 'profile' && (
                         <ProfileView vendor={vendor} setVendor={updateVendor} />
                     )}
+                    {activeView === 'guide' && (
+                        <VendorGettingStarted
+                            onClose={() => {
+                                if (vendor?.id) {
+                                    window.localStorage.setItem(`cravio_vendor_tutorial_v1_${vendor.id}`, 'complete');
+                                }
+                                setActiveView('orders');
+                            }}
+                        />
+                    )}
                 </main>
             </div>
 
