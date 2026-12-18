@@ -8,9 +8,9 @@ LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $cravio$
     SELECT public.cravio_admin_role() = 'super_admin'
-$;
+$cravio$;
 
 -- This intentionally fails if duplicate super-admin profiles already exist;
 -- review those records before applying rather than silently changing access.
