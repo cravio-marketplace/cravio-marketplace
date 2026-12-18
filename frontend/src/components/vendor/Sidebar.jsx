@@ -12,7 +12,7 @@ import {
     Star,
     Headphones,
     Settings,
-    User,
+    User,\n    BookOpen,
 } from 'lucide-react';
 
 const MENU_GROUPS = [
@@ -20,7 +20,7 @@ const MENU_GROUPS = [
         label: 'MAIN',
         items: [
             { id: 'orders', label: 'Orders', icon: ShoppingBag },
-            { id: 'menu', label: 'Menu', icon: MenuIcon },
+            { id: 'menu', label: 'Menu', icon: MenuIcon },\n            { id: 'guide', label: 'Getting started', icon: BookOpen },
         ],
     },
     {
@@ -89,8 +89,8 @@ export default function Sidebar({ activeView, setActiveView }) {
 
             {/* Mobile bottom nav (first 5 items) */}
             <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-100 shadow-large">
-                <div className="grid grid-cols-5">
-                    {MENU_GROUPS.flatMap(g => g.items).slice(0, 5).map((item) => {
+                <div className="grid grid-cols-6">
+                    {MENU_GROUPS.flatMap(g => g.items).slice(0, 6).map((item) => {
                         const Icon = item.icon;
                         const active = activeView === item.id;
                         return (
