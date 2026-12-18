@@ -110,7 +110,7 @@ async function createCheckout(req, res, next) {
         }
 
         try {
-            const redirectUrl = `${FRONTEND_URL}/orders/${order.id}?payment=return`;
+            const redirectUrl = `${FRONTEND_URL}/payment/return?order_id=${order.id}`;
             const initialized = await flutterwave.initializeCheckout({
                 tx_ref: txRef,
                 amount: (Number(order.total_price) / 100).toFixed(2),
