@@ -1,4 +1,17 @@
 -- Enforce a single super-admin identity for the Cravio admin console.
+-- The existing admin RLS policies call cravio_is_admin(). Narrow that
+-- predicate to the sole super-admin so support-role profiles cannot query
+-- admin tables directly through Supabase/PostgREST.
+CREATE OR REPLACE FUNCTION public.cravio_is_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $
+    SELECT public.cravio_admin_role() = 'super_admin'
+$;
+
 -- This intentionally fails if duplicate super-admin profiles already exist;
 -- review those records before applying rather than silently changing access.
 DO $$
