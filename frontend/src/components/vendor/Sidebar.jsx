@@ -102,7 +102,7 @@ export default function Sidebar({ activeView, setActiveView }) {
                                 }`}
                             >
                                 <Icon size={20} />
-                                <span>{item.label}</span>
+                                <span>{item.id === 'guide' ? 'Guide' : item.label}</span>
                             </button>
                         );
                     })}
