@@ -4,7 +4,7 @@
  * Hero with cover image, overlaid logo + business name, verification
  * badge, and tabbed sections (Info / Menu / Reviews / Orders).
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BadgeCheck, Clock, Edit2, MapPin, Phone } from 'lucide-react';
 import { useMenu } from '../hooks/useMenu';
 import Card from '../components/common/Card';
@@ -12,6 +12,8 @@ import Badge from '../components/common/Badge';
 import Button from '../components/common/Button';
 import EditProfileModal from '../components/vendor/EditProfileModal';
 import MenuGrid from '../components/vendor/MenuGrid';
+import EditItemModal from '../components/vendor/EditItemModal';
+import { fetchCategories } from '../api/menu';
 import OrderHistory from '../components/vendor/OrderHistory';
 import { formatHoursSummary } from '../components/auth/HoursEditor';
 import { useAuth } from '../contexts/AuthContext';
@@ -157,19 +159,67 @@ function Info({ icon: Icon, label, value }) {
 
 
 function ProfileMenuTab() {
-    const { menu, loading, remove, setAvailability, restock } = useMenu();
+    const { menu, loading, error, refresh, create, update, remove, setAvailability, restock } = useMenu();
+    const [categories, setCategories] = useState([]);
+    const [editorOpen, setEditorOpen] = useState(false);
+    const [editingItem, setEditingItem] = useState(null);
+
+    useEffect(() => {
+        let active = true;
+        fetchCategories()
+            .then(({ data }) => {
+                if (active) setCategories(Array.isArray(data?.categories) ? data.categories : []);
+            })
+            .catch(() => {
+                if (active) setCategories([]);
+            });
+        return () => { active = false; };
+    }, []);
+
+    const knownCategories = new Set(categories.map((category) => category.name));
+    const menuCategories = [
+        ...categories,
+        ...[...new Set(menu.map((item) => item.category).filter(Boolean))]
+            .filter((name) => !knownCategories.has(name))
+            .map((name) => ({ id: `legacy-${name}`, name })),
+    ];
+
     if (loading) return <Card className="p-8 text-center text-sm text-gray-500">Loading your menu…</Card>;
+    if (error) {
+        return (
+            <Card className="p-6">
+                <p className="text-sm font-semibold text-gray-900">We couldn't load your menu.</p>
+                <p className="mt-1 text-sm text-gray-500">Check your connection and try again.</p>
+                <Button className="mt-4" onClick={refresh}>Retry</Button>
+            </Card>
+        );
+    }
+
     return (
-        <MenuGrid
-            menu={menu}
-            onAdd={() => {}}
-            onEdit={() => {}}
-            onDelete={async (item) => {
-                if (!window.confirm('Delete ' + item.name + '?')) return;
-                await remove(item.id);
-            }}
-            onToggleAvailability={(item) => setAvailability(item.id, !item.available)}
-            onRestock={(id, quantity) => restock(id, quantity)}
-        />
+        <>
+            <MenuGrid
+                menu={menu}
+                categories={menuCategories}
+                onAdd={() => { setEditingItem(null); setEditorOpen(true); }}
+                onEdit={(item) => { setEditingItem(item); setEditorOpen(true); }}
+                onDelete={async (item) => {
+                    if (!window.confirm(`Delete "${item.name}"?`)) return;
+                    await remove(item.id);
+                }}
+                onToggleAvailability={(item) => setAvailability(item.id, !item.available)}
+                onRestock={(item, quantity) => restock(item.id, quantity)}
+            />
+            {editorOpen && (
+                <EditItemModal
+                    item={editingItem}
+                    categories={menuCategories}
+                    onClose={() => { setEditorOpen(false); setEditingItem(null); }}
+                    onSave={async (payload) => {
+                        if (editingItem) await update(editingItem.id, payload);
+                        else await create(payload);
+                    }}
+                />
+            )}
+        </>
     );
 }
