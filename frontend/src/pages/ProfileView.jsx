@@ -31,7 +31,7 @@ export default function ProfileView() {
     const [tab, setTab] = useState('info');
     const [editing, setEditing] = useState(false);
 
-    const isVerified = ['open', 'approved'].includes(vendor?.verification_status);
+    const isVerified = ['accepted', 'open', 'approved'].includes(vendor?.verification_status);
 
     return (
         <div className="max-w-4xl mx-auto space-y-4">
