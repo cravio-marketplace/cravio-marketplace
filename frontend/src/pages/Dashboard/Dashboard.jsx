@@ -35,6 +35,7 @@ import FeaturedView from '../FeaturedView';
 import SupportView from '../SupportView';
 import SettingsView from '../SettingsView';
 import ProfileView from '../ProfileView';
+import VendorGettingStarted from '../VendorGettingStarted';
 import LoadingState from '../../components/ui/LoadingState';
 import ErrorState from '../../components/ui/ErrorState';
 import Card from '../../components/common/Card';
@@ -179,6 +180,12 @@ export default function Dashboard() {
     const [stats, setStats] = useState(null);
     const [lowStock, setLowStock] = useState([]);
     const [statsError, setStatsError] = useState(false);
+
+    useEffect(() => {
+        if (!vendor?.id) return;
+        const tutorialKey = `cravio_vendor_tutorial_v1_${vendor.id}`;
+        if (!window.localStorage.getItem(tutorialKey)) setActiveView('guide');
+    }, [vendor?.id]);
 
     const {
         orders,
