@@ -24,7 +24,7 @@ export default function ForgotPassword() {
 
         setLoading(true);
         try {
-            const redirectTo = `${window.location.origin}/reset-password`;
+            const redirectTo = `${window.location.origin}/vendor/reset-password`;
             const { error } = await requestPasswordReset(email, redirectTo);
             if (error) throw error;
             setSent(true);

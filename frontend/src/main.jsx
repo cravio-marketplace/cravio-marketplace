@@ -7,7 +7,7 @@ import './components/cravio-brand.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename="/vendor">
       <App />
     </BrowserRouter>
   </React.StrictMode>
