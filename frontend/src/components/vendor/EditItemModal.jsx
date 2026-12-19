@@ -23,7 +23,7 @@ export default function EditItemModal({ item, categories = [], onClose, onSave }
     const [form, setForm] = useState({
         name: item?.name || '',
         price: item ? (item.price / 100).toString() : '',
-        category: item?.category || '',
+        category: item?.category?.trim().toUpperCase() === 'CREATE_NEW' ? '' : (item?.category || ''),
         available: item?.available ?? true,
         quantity: item?.quantity ?? '',
         low_stock_threshold: item?.low_stock_threshold ?? 5,
@@ -104,7 +104,7 @@ export default function EditItemModal({ item, categories = [], onClose, onSave }
             const payload = {
                 name: form.name,
                 price: Math.round(parseFloat(form.price) * 100),
-                category: form.category || null,
+                category: form.category?.trim().toUpperCase() === 'CREATE_NEW' ? null : (form.category || null),
                 available: form.available,
                 quantity: form.quantity === '' ? null : parseInt(form.quantity, 10),
                 low_stock_threshold: parseInt(form.low_stock_threshold, 10) || 5,
@@ -209,7 +209,7 @@ export default function EditItemModal({ item, categories = [], onClose, onSave }
                         onChange={(e) => set({ category: e.target.value })}
                         options={[
                             { value: '', label: 'Choose category' },
-                            ...categories.map((c) => ({ value: c.name, label: c.name })),
+                            ...categories.filter((c) => c.name?.trim().toUpperCase() !== 'CREATE_NEW').map((c) => ({ value: c.name, label: c.name })),
                         ]}
                     />
                     <Input
