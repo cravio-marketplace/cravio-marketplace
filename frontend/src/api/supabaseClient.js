@@ -1,5 +1,8 @@
 /**
- * Supabase browser client (for realtime order feed + storage uploads).
+ * Vendor Supabase browser client.
+ *
+ * The vendor portal uses a dedicated storage key so a customer session on
+ * the same Cravio origin cannot overwrite the vendor portal's session.
  */
 import { createClient } from '@supabase/supabase-js';
 
@@ -11,10 +14,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
     console.warn('[supabase] missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY');
 }
 
+const VENDOR_AUTH_STORAGE_KEY = 'cravio-vendor-auth-token';
 let preferredStorage = typeof window !== 'undefined' ? window.localStorage : null;
 
-// Read either storage so existing sessions survive a refresh after a browser
-// reload, while the selected storage controls where new sessions are written.
 export function getStoredItem(key) {
     if (typeof window === 'undefined') return null;
     return window.localStorage.getItem(key) ?? window.sessionStorage.getItem(key);
@@ -68,7 +70,13 @@ const authStorage = {
 };
 
 const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-    auth: { storage: authStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    auth: {
+        storage: authStorage,
+        storageKey: VENDOR_AUTH_STORAGE_KEY,
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+    },
 });
 
 export default supabase;
