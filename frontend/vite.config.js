@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-// https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // Keep assets at the vendor deployment root. The Cravio main app proxies
+  // /assets/* while the router mounts this app at /vendor/*.
+  base: '/',
 })
