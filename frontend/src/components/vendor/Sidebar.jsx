@@ -4,6 +4,7 @@
  * On desktop it's a fixed left rail; on mobile/tablet it collapses to a
  * bottom navigation strip so the dashboard stays usable on phones.
  */
+import { Link } from 'react-router-dom';
 import {
     ShoppingBag,
     Menu as MenuIcon,
