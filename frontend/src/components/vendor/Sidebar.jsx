@@ -53,7 +53,7 @@ export default function Sidebar({ activeView, setActiveView }) {
         <>
             <aside className="hidden md:flex w-64 flex-col border-r border-gray-100 bg-white">
                 <div className="px-6 py-5 border-b border-gray-100">
-                    <img src="/brand/logo-primary.png" alt="Cravio" className="h-8 w-auto max-w-[172px] object-contain object-left" />
+                    <Link to="/" aria-label="Vendor dashboard home" title="Go to vendor dashboard home" className="inline-flex rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange-500"><img src="/brand/logo-primary.png" alt="Cravio" className="h-8 w-auto max-w-[172px] object-contain object-left" /></Link>
                     <p className="text-xs text-gray-400 mt-0.5">Vendor dashboard</p>
                 </div>
                 <nav className="flex-1 px-3 py-4 space-y-6 overflow-y-auto">
