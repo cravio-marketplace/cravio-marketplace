@@ -66,7 +66,9 @@ export default function SignUp() {
         address: '',
     });
     const [hours, setHours] = useState(null);
-    const [cac, setCac] = useState({ url: null, fileName: null });
+    const [cac, setCac] = useState({ url: null, path: null, fileName: null, size: null });
+    const [evidenceMethod, setEvidenceMethod] = useState('');
+    const [evidenceNote, setEvidenceNote] = useState('');
     const [errors, setErrors] = useState({});
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
@@ -88,6 +90,9 @@ export default function SignUp() {
             phone: form.phone.trim() ? null : 'Phone is required',
             password: isStrongPassword(form.password),
             confirm_password: passwordsMatch(form.password, form.confirm_password),
+            verification_method: evidenceMethod ? null : 'Choose how Cravio can verify your business',
+            verification_evidence: evidenceNote.trim().length >= 10 && evidenceNote.trim().length <= 500 ? null : 'Describe your evidence in 10–500 characters',
+            verification_file: ['cac', 'stall_photo', 'kitchen_photo'].includes(evidenceMethod) && !cac.path ? 'Upload the selected evidence file' : null,
         };
 
         setErrors(next);
@@ -110,7 +115,13 @@ export default function SignUp() {
                 description: form.description.trim() || undefined,
                 address: form.address.trim() || undefined,
                 opening_hours: hoursToPayload(hours),
-                cac_document_url: cac.url || undefined,
+                cac_document_url: evidenceMethod === 'cac' ? (cac.url || undefined) : undefined,
+                verification_evidence: {
+                    method: evidenceMethod,
+                    evidence_note: evidenceNote.trim(),
+                    storage_path: cac.path || null,
+                    file_name: cac.fileName || null,
+                },
             });
             
             toast.success(
@@ -237,11 +248,44 @@ export default function SignUp() {
                         <HoursEditor value={hours} onChange={setHours} />
                     </div>
 
-                    <div>
-                        <label className="block text-sm font-medium text-gray-700 mb-1">
-                            CAC document <span className="text-gray-400 font-normal">(optional)</span>
-                        </label>
-                        <CacUploader value={cac} onChange={setCac} />
+                    <div className="space-y-3 rounded-xl border border-gray-200 bg-gray-50 p-3">
+                        <div>
+                            <label className="mb-1 block text-sm font-semibold text-gray-800">Business verification evidence *</label>
+                            <p className="mb-2 text-xs text-gray-500">CAC is optional. Small vendors can use a stall or kitchen photo, an in-person check, a live video call, or a trusted campus reference.</p>
+                            <select
+                                value={evidenceMethod}
+                                onChange={(e) => { setEvidenceMethod(e.target.value); setCac({ url: null, path: null, fileName: null, size: null }); }}
+                                className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm"
+                                required
+                            >
+                                <option value="">Choose a verification method</option>
+                                <option value="cac">CAC / business registration document</option>
+                                <option value="stall_photo">Photo of your stall or shop</option>
+                                <option value="kitchen_photo">Photo of your kitchen or food preparation area</option>
+                                <option value="live_video">Live video verification with Cravio</option>
+                                <option value="in_person">In-person campus verification</option>
+                                <option value="campus_reference">Trusted campus vendor or staff reference</option>
+                            </select>
+                            {errors.verification_method && <p className="mt-1 text-xs text-red-500">{errors.verification_method}</p>}
+                        </div>
+                        {['cac', 'stall_photo', 'kitchen_photo'].includes(evidenceMethod) && (
+                            <div>
+                                <CacUploader
+                                    value={cac}
+                                    onChange={setCac}
+                                    label={evidenceMethod === 'cac' ? 'Upload CAC document' : evidenceMethod === 'stall_photo' ? 'Upload stall/shop photo' : 'Upload kitchen/preparation photo'}
+                                />
+                                {errors.verification_file && <p className="mt-1 text-xs text-red-500">{errors.verification_file}</p>}
+                            </div>
+                        )}
+                        <Textarea
+                            label="Tell us what this evidence shows *"
+                            rows={3}
+                            value={evidenceNote}
+                            onChange={(e) => setEvidenceNote(e.target.value)}
+                            placeholder="Example: I operate the food stall beside the MIU library. The photo shows my stall and menu board."
+                        />
+                        {errors.verification_evidence && <p className="text-xs text-red-500">{errors.verification_evidence}</p>}
                     </div>
                 </AuthFormBody>
 
