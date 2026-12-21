@@ -8,7 +8,7 @@
 const supabase = require('../config/supabase');
 const supabaseAuth = supabase.authClient;
 const { sendAdminNotification } = require('../services/notifications');
-const { scoreSignup, flagIfSuspicious } = require('../services/risk');
+const { scoreVendorSignup, flagIfSuspicious } = require('../services/risk');
 const { toE164 } = require('../services/phone');
 
 const MIN_PASSWORD_LENGTH = 8;
