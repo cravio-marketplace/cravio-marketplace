@@ -160,14 +160,27 @@ async function signup(req, res) {
         });
 
         if (authError) {
-            if (/already registered/i.test(authError.message || '')) {
+            if (/already registered|already exists/i.test(authError.message || '')) {
                 return res.status(409).json({
-                    error: 'An account with that email already exists',
+                    error: 'An account with that email already exists. Sign in or request a new confirmation email.',
                     code: 'duplicate_email',
                 });
             }
             console.error('[SIGNUP] Auth user creation failed:', authError);
-            return res.status(500).json({ error: authError.message || 'Unable to create account.' });
+            return res.status(502).json({
+                error: 'Cravio could not send the account confirmation. Please try again shortly.',
+                code: 'AUTH_SIGNUP_FAILED',
+            });
+        }
+
+        // Supabase may return a synthetic user with no identities for an
+        // address that already exists when email-enumeration protection is on.
+        // Never create a vendor row or delete an existing account in that case.
+        if (!authData?.user?.id || (Array.isArray(authData.user.identities) && authData.user.identities.length === 0)) {
+            return res.status(409).json({
+                error: 'An account with that email already exists. Sign in or request a new confirmation email.',
+                code: 'duplicate_email',
+            });
         }
 
         const authUserId = authData.user.id;
@@ -257,4 +270,30 @@ async function signup(req, res) {
     }
 }
 
-module.exports = { login, signup };
+
+async function resendConfirmation(req, res) {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email) return res.status(400).json({ error: 'Email is required.' });
+
+    const vendorFrontendUrl = (process.env.VENDOR_FRONTEND_URL || 'https://cravio-main-marketplace.vercel.app/vendor').replace(/\/+$/, '');
+    const { error } = await supabaseAuth.auth.resend({
+        type: 'signup',
+        email,
+        options: { emailRedirectTo: `${vendorFrontendUrl}/email-confirmed` },
+    });
+
+    if (error) {
+        console.error('[AUTH] Vendor confirmation resend failed:', error.message);
+        return res.status(502).json({
+            error: 'We could not send a confirmation email right now. Check the address and try again later.',
+            code: 'CONFIRMATION_EMAIL_FAILED',
+        });
+    }
+
+    return res.json({
+        success: true,
+        message: 'If this account needs confirmation, a fresh email has been requested. Check your inbox and spam folder.',
+    });
+}
+
+module.exports = { login, signup, resendConfirmation };
