@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { Clock, User, CreditCard, Package, CheckCircle, Printer } from 'lucide-react';
 import Modal from '../common/Modal';
 import Button from '../common/Button';
-import { getOrder, acceptOrder, rejectOrder, markOrderReady, completeOrder } from '../../api/orders';
+import { getOrder, acceptOrder, rejectOrder, markOrderReady, completeOrder, reportPaymentClaim } from '../../api/orders';
 import { formatNaira, relativeTime } from '../../utils/formatters';
 
 export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
@@ -12,6 +12,10 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
     const [actionLoading, setActionLoading] = useState(false);
     const [rejectReason, setRejectReason] = useState('');
     const [showReject, setShowReject] = useState(false);
+    const [showPaymentReport, setShowPaymentReport] = useState(false);
+    const [paymentReportType, setPaymentReportType] = useState('claimed_transfer');
+    const [paymentReportReason, setPaymentReportReason] = useState('');
+    const [paymentEvidence, setPaymentEvidence] = useState('');
 
     useEffect(() => {
         if (!orderId || !open) return;
@@ -40,6 +44,17 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
     };
 
     const handlePrintReceipt = () => window.print();
+
+    const handlePaymentReport = async () => {
+        if (!order || paymentReportReason.trim().length < 10) return;
+        setActionLoading(true);
+        try {
+            await reportPaymentClaim(order.id, { report_type: paymentReportType, reason: paymentReportReason.trim(), evidence_reference: paymentEvidence.trim() || undefined });
+            toast.success('Report sent to Cravio for review. Payment status was not changed.');
+            setShowPaymentReport(false); setPaymentReportReason(''); setPaymentEvidence('');
+        } catch (err) { toast.error(err?.response?.data?.error || 'Could not submit report'); }
+        finally { setActionLoading(false); }
+    };
 
     const handleAction = async () => {
         if (!order) return;
@@ -101,6 +116,7 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
                 <div className="space-y-8">
                     {order.status === 'pending' && order.payment_method !== 'flutterwave' && <div className="rounded-xl border border-red-100 bg-red-50 p-4 space-y-3">{!showReject ? <button type="button" onClick={() => setShowReject(true)} className="text-sm font-semibold text-red-700">Reject this order</button> : <><label className="block text-sm font-semibold text-red-800" htmlFor="reject-reason">Reason for rejection</label><textarea id="reject-reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} maxLength={500} rows={3} placeholder="For example: This item is currently unavailable." className="w-full rounded-lg border border-red-200 bg-white p-3 text-sm text-gray-800"/><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-red-600">At least 5 characters. Customer can see this reason.</span><Button variant="secondary" onClick={() => setShowReject(false)}>Cancel</Button><Button onClick={handleReject} loading={actionLoading} disabled={rejectReason.trim().length < 5}>Confirm rejection</Button></div></>}</div>}
                     {order.status === 'rejected' && order.rejection_reason && <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700"><strong>Rejection reason:</strong> {order.rejection_reason}</div>}
+                    {order.payment_method === 'cash' && !['completed','cancelled','rejected'].includes(order.status) && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-3 vendor-order-no-print">{!showPaymentReport ? <button type="button" onClick={() => setShowPaymentReport(true)} className="text-sm font-semibold text-amber-800">Report suspicious payment claim</button> : <><p className="text-sm font-semibold text-amber-900">Report a suspicious cash/off-platform payment claim</p><p className="text-xs text-amber-800">Do not accept a screenshot as proof of payment. Cash on Pickup remains unpaid until cash is actually collected. This report does not mark the order as paid.</p><label className="block text-xs font-semibold text-amber-900">Concern</label><select value={paymentReportType} onChange={(e) => setPaymentReportType(e.target.value)} className="w-full rounded-lg border border-amber-200 bg-white p-2 text-sm"><option value="claimed_transfer">Customer claims they transferred money</option><option value="payment_pressure">Customer is pressuring me to release food before payment</option><option value="other">Other suspicious payment behaviour</option></select><label className="block text-xs font-semibold text-amber-900">What happened?</label><textarea value={paymentReportReason} onChange={(e) => setPaymentReportReason(e.target.value)} maxLength={1000} rows={3} placeholder="Describe what the customer claimed or asked you to do." className="w-full rounded-lg border border-amber-200 bg-white p-3 text-sm"/><label className="block text-xs font-semibold text-amber-900">Evidence link (optional, HTTPS)</label><input type="url" value={paymentEvidence} onChange={(e) => setPaymentEvidence(e.target.value)} maxLength={500} placeholder="Secure evidence link, if available" className="w-full rounded-lg border border-amber-200 bg-white p-2 text-sm"/><div className="flex justify-end gap-2"><Button variant="secondary" onClick={() => setShowPaymentReport(false)}>Cancel</Button><Button onClick={handlePaymentReport} loading={actionLoading} disabled={paymentReportReason.trim().length < 10}>Submit report</Button></div></>}</div>}
                     {/* Header Info */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50 border border-gray-100">
