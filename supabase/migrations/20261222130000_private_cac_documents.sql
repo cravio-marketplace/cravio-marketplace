@@ -13,3 +13,9 @@ ON CONFLICT (id) DO UPDATE
 SET public = false,
     file_size_limit = 5242880,
     allowed_mime_types = ARRAY['application/pdf', 'image/jpeg', 'image/png']::text[];
+
+-- Keep the approval evidence and reviewer decision on the vendor record.
+ALTER TABLE public.vendors
+  ADD COLUMN IF NOT EXISTS verification_review jsonb,
+  ADD COLUMN IF NOT EXISTS verification_reviewed_by uuid,
+  ADD COLUMN IF NOT EXISTS verification_reviewed_at timestamptz;
