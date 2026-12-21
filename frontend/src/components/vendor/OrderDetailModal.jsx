@@ -11,7 +11,11 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
     const [loading, setLoading] = useState(false);
     const [actionLoading, setActionLoading] = useState(false);
     const [rejectReason, setRejectReason] = useState('');
-    const [showReject, setShowReject] = useState(false);\n    const [showPaymentReport, setShowPaymentReport] = useState(false);\n    const [paymentReportType, setPaymentReportType] = useState('claimed_transfer');\n    const [paymentReportReason, setPaymentReportReason] = useState('');\n    const [paymentEvidence, setPaymentEvidence] = useState('');
+    const [showReject, setShowReject] = useState(false);
+    const [showPaymentReport, setShowPaymentReport] = useState(false);
+    const [paymentReportType, setPaymentReportType] = useState('claimed_transfer');
+    const [paymentReportReason, setPaymentReportReason] = useState('');
+    const [paymentEvidence, setPaymentEvidence] = useState('');
 
     useEffect(() => {
         if (!orderId || !open) return;
@@ -39,7 +43,18 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
         finally { setActionLoading(false); }
     };
 
-    const handlePrintReceipt = () => window.print();\n\n    const handlePaymentReport = async () => {\n        if (!order || paymentReportReason.trim().length < 10) return;\n        setActionLoading(true);\n        try {\n            await reportPaymentClaim(order.id, { report_type: paymentReportType, reason: paymentReportReason.trim(), evidence_reference: paymentEvidence.trim() || undefined });\n            toast.success('Report sent to Cravio for review. Payment status was not changed.');\n            setShowPaymentReport(false); setPaymentReportReason(''); setPaymentEvidence('');\n        } catch (err) { toast.error(err?.response?.data?.error || 'Could not submit report'); }\n        finally { setActionLoading(false); }\n    };
+    const handlePrintReceipt = () => window.print();
+
+    const handlePaymentReport = async () => {
+        if (!order || paymentReportReason.trim().length < 10) return;
+        setActionLoading(true);
+        try {
+            await reportPaymentClaim(order.id, { report_type: paymentReportType, reason: paymentReportReason.trim(), evidence_reference: paymentEvidence.trim() || undefined });
+            toast.success('Report sent to Cravio for review. Payment status was not changed.');
+            setShowPaymentReport(false); setPaymentReportReason(''); setPaymentEvidence('');
+        } catch (err) { toast.error(err?.response?.data?.error || 'Could not submit report'); }
+        finally { setActionLoading(false); }
+    };
 
     const handleAction = async () => {
         if (!order) return;
