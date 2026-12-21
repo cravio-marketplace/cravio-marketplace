@@ -97,6 +97,7 @@ async function signup(req, res) {
         address,
         opening_hours,
         cac_document_url,
+        verification_evidence,
     } = req.body || {};
 
     if (!email || !password || !business_name || !phone) {
@@ -218,6 +219,39 @@ async function signup(req, res) {
                 error: 'Could not create vendor profile. Please try again or contact support.',
                 code: vendorError.code || 'VENDOR_PROFILE_INSERT_FAILED',
             });
+        }
+
+        // Store the vendor's chosen verification route and supporting evidence.
+        if (verification_evidence && typeof verification_evidence === 'object') {
+            const methods = ['cac', 'stall_photo', 'kitchen_photo', 'live_video', 'in_person', 'campus_reference'];
+            const method = String(verification_evidence.method || '').trim();
+            const note = String(verification_evidence.evidence_note || '').trim();
+            const storagePath = verification_evidence.storage_path ? String(verification_evidence.storage_path) : null;
+            const fileName = verification_evidence.file_name ? String(verification_evidence.file_name).slice(0, 180) : null;
+            const fileRequired = ['cac', 'stall_photo', 'kitchen_photo'].includes(method);
+            const safePath = !storagePath || (
+                storagePath.startsWith('pending/') &&
+                !storagePath.split('/').some((part) => part === '..') &&
+                storagePath.length <= 500
+            );
+            if (!methods.includes(method) || note.length < 10 || note.length > 500 || !safePath || (fileRequired && !storagePath)) {
+                await supabase.from('vendors').delete().eq('id', authUserId);
+                await supabase.auth.admin.deleteUser(authUserId);
+                return res.status(400).json({ error: 'Choose a valid verification method and provide the required evidence details or file.' });
+            }
+            const { error: evidenceError } = await supabase.from('vendor_verification_evidence').insert({
+                vendor_id: authUserId,
+                evidence_method: method,
+                evidence_note: note,
+                storage_path: storagePath,
+                file_name: fileName,
+            });
+            if (evidenceError) {
+                console.error('[SIGNUP] Vendor evidence save failed:', evidenceError.message);
+                await supabase.from('vendors').delete().eq('id', authUserId);
+                await supabase.auth.admin.deleteUser(authUserId);
+                return res.status(500).json({ error: 'Could not save your verification evidence. Please try again.' });
+            }
         }
 
         // Score both contact channels; phone-only scoring previously ignored email risk.
