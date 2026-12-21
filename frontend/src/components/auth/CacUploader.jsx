@@ -30,7 +30,7 @@ function formatSize(bytes) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export default function CacUploader({ value, onChange, disabled = false }) {
+export default function CacUploader({ value, onChange, disabled = false, label = 'Upload CAC document (optional)' }) {
     const inputRef = useRef(null);
     const [uploading, setUploading] = useState(false);
     const [error, setError] = useState('');
@@ -41,7 +41,7 @@ export default function CacUploader({ value, onChange, disabled = false }) {
 
     const clear = () => {
         setError('');
-        onChange?.({ url: null, fileName: null });
+        onChange?.({ url: null, path: null, fileName: null, size: null });
         if (inputRef.current) inputRef.current.value = '';
     };
 
@@ -63,14 +63,15 @@ export default function CacUploader({ value, onChange, disabled = false }) {
         try {
             // Use a temporary id so we can build the storage path even before
             // the auth user exists (signup happens after this upload).
-            const path = `pending/${Date.now()}-${crypto.randomUUID()}-${file.name}`;
+            const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+            const path = `pending/${Date.now()}-${crypto.randomUUID()}.${extension}`;
             const { error: upErr } = await supabase.storage
                 .from(BUCKET)
                 .upload(path, file, { cacheControl: '3600', upsert: false });
             if (upErr) throw upErr;
 
             const { data: pub } = supabase.storage.from(BUCKET).getPublicUrl(path);
-            onChange?.({ url: pub.publicUrl, fileName: file.name, size: file.size });
+            onChange?.({ url: pub.publicUrl, path, fileName: file.name, size: file.size });
         } catch (err) {
             // eslint-disable-next-line no-console
             console.error('[CacUploader] upload failed', err);
@@ -131,7 +132,7 @@ export default function CacUploader({ value, onChange, disabled = false }) {
                         </>
                     ) : (
                         <>
-                            <Upload size={16} /> Upload CAC document (optional)
+                            <Upload size={16} /> {label}
                         </>
                     )}
                 </button>
