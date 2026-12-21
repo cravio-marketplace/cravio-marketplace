@@ -8,7 +8,7 @@
 const supabase = require('../config/supabase');
 const supabaseAuth = supabase.authClient;
 const { sendAdminNotification } = require('../services/notifications');
-const { scoreSignup, flagIfSuspicious } = require('../services/risk');
+const { scoreVendorSignup, flagIfSuspicious } = require('../services/risk');
 const { toE164 } = require('../services/phone');
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -220,19 +220,12 @@ async function signup(req, res) {
             });
         }
 
-        const channel = phoneE164 ? 'phone' : 'email';
-        const risk = scoreSignup({
-            channel,
-            value: channel === 'phone' ? phoneE164 : normalizedEmail,
-        });
+        // Score both contact channels; phone-only scoring previously ignored email risk.
+        // Risk is advisory and never auto-rejects an application.
+        const risk = scoreVendorSignup({ email: normalizedEmail, phone: phoneE164 || phone });
 
         try {
-            await flagIfSuspicious({
-                vendorId: vendor.id,
-                channel,
-                value: channel === 'phone' ? phoneE164 : normalizedEmail,
-                risk,
-            });
+            await flagIfSuspicious({ vendorId: vendor.id, risk });
         } catch (riskError) {
             console.error('[SIGNUP] Risk flag persistence failed:', riskError.message);
         }
