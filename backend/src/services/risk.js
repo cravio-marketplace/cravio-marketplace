@@ -140,7 +140,6 @@ function scoreVendorSignup({ email, phone }) {
 
 async function flagIfSuspicious({ vendorId, risk }) {
     if (!vendorId || !risk) return;
-    if (!risk.is_suspicious) return;
 
     try {
         const supabase = require('../config/supabase');
@@ -161,6 +160,7 @@ async function flagIfSuspicious({ vendorId, risk }) {
 
 module.exports = {
     scoreSignup,
+    scoreVendorSignup,
     flagIfSuspicious,
     SUSPICIOUS_THRESHOLD,
 };
