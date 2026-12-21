@@ -3,13 +3,15 @@ import toast from 'react-hot-toast';
 import { Clock, User, CreditCard, Package, CheckCircle } from 'lucide-react';
 import Modal from '../common/Modal';
 import Button from '../common/Button';
-import { getOrder, acceptOrder, markOrderReady, completeOrder } from '../../api/orders';
+import { getOrder, acceptOrder, rejectOrder, markOrderReady, completeOrder } from '../../api/orders';
 import { formatNaira, relativeTime } from '../../utils/formatters';
 
 export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
     const [order, setOrder] = useState(null);
     const [loading, setLoading] = useState(false);
     const [actionLoading, setActionLoading] = useState(false);
+    const [rejectReason, setRejectReason] = useState('');
+    const [showReject, setShowReject] = useState(false);
 
     useEffect(() => {
         if (!orderId || !open) return;
@@ -28,6 +30,14 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
 
         fetchDetails();
     }, [orderId, open]);
+
+    const handleReject = async () => {
+        if (!order || rejectReason.trim().length < 5) return;
+        setActionLoading(true);
+        try { await rejectOrder(order.id, rejectReason.trim()); toast.success('Order rejected'); await refresh?.(); onClose(); }
+        catch (err) { toast.error(err?.response?.data?.error || 'Could not reject order'); }
+        finally { setActionLoading(false); }
+    };
 
     const handleAction = async () => {
         if (!order) return;
@@ -73,7 +83,7 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
             title={`Order #${orderId}`}
             size="lg"
             footer={
-                order && order.status !== 'completed' && !(order.payment_method === 'flutterwave' && order.payment_status !== 'paid') && (
+                order && ['pending','accepted','ready'].includes(order.status) && !(order.payment_method === 'flutterwave' && order.payment_status !== 'paid') && (
                     <Button onClick={handleAction} loading={actionLoading}>
                         {order.status === 'pending' ? 'Accept Order' :
                          order.status === 'accepted' ? 'Mark as Ready' :
@@ -86,6 +96,8 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
                 <div className="py-10 text-center text-gray-500">Loading order details...</div>
             ) : order ? (
                 <div className="space-y-8">
+                    {order.status === 'pending' && order.payment_method !== 'flutterwave' && <div className="rounded-xl border border-red-100 bg-red-50 p-4 space-y-3">{!showReject ? <button type="button" onClick={() => setShowReject(true)} className="text-sm font-semibold text-red-700">Reject this order</button> : <><label className="block text-sm font-semibold text-red-800" htmlFor="reject-reason">Reason for rejection</label><textarea id="reject-reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} maxLength={500} rows={3} placeholder="For example: This item is currently unavailable." className="w-full rounded-lg border border-red-200 bg-white p-3 text-sm text-gray-800"/><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-red-600">At least 5 characters. Customer can see this reason.</span><Button variant="secondary" onClick={() => setShowReject(false)}>Cancel</Button><Button onClick={handleReject} loading={actionLoading} disabled={rejectReason.trim().length < 5}>Confirm rejection</Button></div></>}</div>}
+                    {order.status === 'rejected' && order.rejection_reason && <div className="rounded-xl bg-red-50 p-4 text-sm text-red-700"><strong>Rejection reason:</strong> {order.rejection_reason}</div>}
                     {/* Header Info */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50 border border-gray-100">
