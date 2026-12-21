@@ -40,11 +40,30 @@ export default function AnalyticsView({ orders = [], menu = [] }) {
         const total = Number(o.total_price) || 0;
         return sum + Math.max(0, total - (Number(o.service_fee) || 0));
     }, 0);
+    const weekStart = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const weeklyCompleted = completed.filter((order) => {
+        const createdAt = new Date(order.created_at).getTime();
+        return Number.isFinite(createdAt) && createdAt >= weekStart;
+    });
+    const weeklyRevenue = weeklyCompleted.reduce((sum, order) => {
+        const subtotal = order.subtotal_price == null ? NaN : Number(order.subtotal_price);
+        if (Number.isFinite(subtotal)) return sum + subtotal;
+        return sum + Math.max(0, (Number(order.total_price) || 0) - (Number(order.service_fee) || 0));
+    }, 0);
     const popular = computePopular(completed, menu);
+    const weeklyPopular = computePopular(weeklyCompleted, menu);
 
     return (
-        <div className="space-y-4">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="w-full space-y-5">
+            <div className="flex flex-col gap-1">
+                <h2 className="text-xl font-bold text-gray-900">Your weekly performance</h2>
+                <p className="text-sm text-gray-500">Rolling 7-day results for this vendor account only.</p>
+            </div>
+            <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+                <StatCard label="Sales this week" value={formatNaira(weeklyRevenue)} icon={Banknote} accent="green" />
+                <StatCard label="Completed orders this week" value={weeklyCompleted.length} icon={ShoppingBag} accent="blue" />
+                <StatCard label="Items sold this week" value={weeklyPopular.reduce((sum, item) => sum + item.qty, 0)} icon={TrendingUp} accent="red" />
+                <StatCard label="Menu items" value={menu.length} icon={Star} accent="orange" />
                 <StatCard label="Completed sales (before commission)" value={formatNaira(revenue)} icon={Banknote} accent="green" />
                 <StatCard label="Total orders" value={orders.length} icon={ShoppingBag} accent="blue" />
                 <StatCard label="Completed" value={completed.length} icon={TrendingUp} accent="orange" />
@@ -78,7 +97,24 @@ export default function AnalyticsView({ orders = [], menu = [] }) {
             </Card>
 
             <Card className="p-5">
-                <h3 className="font-semibold text-gray-900 mb-3">Top-selling items</h3>
+                <h3 className="font-semibold text-gray-900 mb-1">Trending menu items this week</h3>
+                <p className="mb-3 text-xs text-gray-500">Based on completed orders in the last 7 days.</p>
+                {weeklyPopular.length === 0 ? (
+                    <p className="text-sm text-gray-500">No completed item sales this week yet.</p>
+                ) : (
+                    <ol className="space-y-2">
+                        {weeklyPopular.map((item, index) => (
+                            <li key={item.name} className="flex items-center justify-between text-sm">
+                                <span className="text-gray-700">{index + 1}. {item.name}</span>
+                                <span className="font-semibold text-gray-900">{item.qty} sold</span>
+                            </li>
+                        ))}
+                    </ol>
+                )}
+            </Card>
+
+            <Card className="p-5">
+                <h3 className="font-semibold text-gray-900 mb-3">Top-selling items all time</h3>
                 {popular.length === 0 ? (
                     <p className="text-sm text-gray-500">No completed item sales yet.</p>
                 ) : (
