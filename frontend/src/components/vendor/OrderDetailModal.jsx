@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Clock, User, CreditCard, Package, CheckCircle } from 'lucide-react';
+import { Clock, User, CreditCard, Package, CheckCircle, Printer } from 'lucide-react';
 import Modal from '../common/Modal';
 import Button from '../common/Button';
 import { getOrder, acceptOrder, rejectOrder, markOrderReady, completeOrder } from '../../api/orders';
@@ -38,6 +38,8 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
         catch (err) { toast.error(err?.response?.data?.error || 'Could not reject order'); }
         finally { setActionLoading(false); }
     };
+
+    const handlePrintReceipt = () => window.print();
 
     const handleAction = async () => {
         if (!order) return;
@@ -92,6 +94,7 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
                 )
             }
         >
+            <style>{`@media print { body * { visibility: hidden !important; } .vendor-order-receipt, .vendor-order-receipt * { visibility: visible !important; } .vendor-order-receipt { display: block !important; position: fixed !important; inset: 0 !important; width: 100% !important; padding: 24px !important; background: #fff !important; color: #111 !important; } .vendor-order-no-print { display: none !important; } }`}</style>
             {loading ? (
                 <div className="py-10 text-center text-gray-500">Loading order details...</div>
             ) : order ? (
@@ -161,8 +164,27 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
                         </div>
                     </div>
 
+                    <div className="flex justify-end vendor-order-no-print">
+                        <Button variant="secondary" onClick={handlePrintReceipt}><Printer size={14} /> Print vendor receipt</Button>
+                    </div>
+                    <section className="vendor-order-receipt hidden">
+                        <h1 className="text-2xl font-bold">Cravio vendor receipt</h1>
+                        <p>Order #{order.id}</p>
+                        <p>{new Date(order.created_at).toLocaleString()}</p>
+                        <p>Customer: {order.student_name || 'Customer'}</p>
+                        <p>Status: {order.status}</p><hr />
+                        {(order.items || []).map((item, index) => <p key={index}>{item.quantity} × {item.name} · {formatNaira(Number(item.price || 0) * Number(item.quantity || 1))}</p>)}
+                        <hr />
+                        <p>Food subtotal: {formatNaira(order.subtotal_price ?? Math.max(0, Number(order.total_price || 0) - Number(order.service_fee || 0)))}</p>
+                        <p>Customer service fee: {formatNaira(order.service_fee || 0)}</p>
+                        <p>Cravio commission: {formatNaira(order.commission_amount || 0)}</p>
+                        <p><strong>Customer total: {formatNaira(order.total_price)}</strong></p>
+                        <p>Payment: {order.payment_method || 'Not specified'} · {order.payment_status || 'Not specified'}</p>
+                        <p className="mt-4 text-xs">Keep this receipt for order and settlement reconciliation. It is not a tax invoice.</p>
+                    </section>
+
                     {/* Total */}
-                    <div className="flex items-center justify-between p-4 rounded-2xl bg-brand-orange-50 border border-brand-orange-100">
+                    <div className="vendor-order-no-print flex items-center justify-between p-4 rounded-2xl bg-brand-orange-50 border border-brand-orange-100">
                         <span className="font-semibold text-brand-orange-900">Total Amount</span>
                         <span className="text-xl font-bold text-brand-orange-600">{formatNaira(order.total_price)}</span>
                     </div>
