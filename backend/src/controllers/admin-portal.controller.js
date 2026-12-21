@@ -52,6 +52,9 @@ async function vendorAction(req,res,next){try{if(req.admin.profile.role!=='super
  const review=req.body.verification_review||{},checks=review.checks||{};
  const methods=['cac','stall_photo','kitchen_photo','live_video','in_person','campus_reference'];
  if(!methods.includes(review.method))return bad(res,'Select an accepted verification evidence method before approval');
+ const submittedEvidence=await supabase.from('vendor_verification_evidence').select('evidence_method').eq('vendor_id',id);
+ if(submittedEvidence.error)throw submittedEvidence.error;
+ if((submittedEvidence.data||[]).length&&!submittedEvidence.data.some(item=>item.evidence_method===review.method))return bad(res,'The approval method must match the evidence submitted by this vendor');
  const requiredChecks=['contact_verified','location_verified','menu_verified','operator_verified'];
  if(!requiredChecks.every(key=>checks[key]===true))return bad(res,'Confirm contact, physical location, menu and operator checks before approval');
  const evidenceNote=String(review.evidence_note||'').trim();
