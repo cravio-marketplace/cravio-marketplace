@@ -220,19 +220,12 @@ async function signup(req, res) {
             });
         }
 
-        const channel = phoneE164 ? 'phone' : 'email';
-        const risk = scoreSignup({
-            channel,
-            value: channel === 'phone' ? phoneE164 : normalizedEmail,
-        });
+        // Score both contact channels; phone-only scoring previously ignored email risk.
+        // Risk is advisory and never auto-rejects an application.
+        const risk = scoreVendorSignup({ email: normalizedEmail, phone: phoneE164 || phone });
 
         try {
-            await flagIfSuspicious({
-                vendorId: vendor.id,
-                channel,
-                value: channel === 'phone' ? phoneE164 : normalizedEmail,
-                risk,
-            });
+            await flagIfSuspicious({ vendorId: vendor.id, risk });
         } catch (riskError) {
             console.error('[SIGNUP] Risk flag persistence failed:', riskError.message);
         }
