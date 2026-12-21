@@ -132,6 +132,27 @@ async function complete(req, res) {
     return res.json({ success: true, order: data, low_stock: false, low_stock_items: [] });
 }
 
+
+async function reject(req, res) {
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+    if (reason.length < 5) return res.status(400).json({ error: 'Please provide a clear rejection reason (at least 5 characters).' });
+    const { data: current, error: readError } = await supabase.from('orders')
+        .select('id,status,payment_method,payment_status').eq('id', req.params.orderId)
+        .eq('vendor_id', req.vendor.id).maybeSingle();
+    if (readError) return res.status(500).json({ error: readError.message });
+    if (!current) return res.status(404).json({ error: 'Order not found.' });
+    if (current.status !== 'pending') return res.status(409).json({ error: 'Only pending orders can be rejected.' });
+    if (current.payment_method === 'flutterwave' && current.payment_status === 'paid')
+        return res.status(409).json({ error: 'This order has an online payment. Use the refund workflow before rejecting it.' });
+    const { data, error } = await supabase.from('orders')
+        .update({ status: 'rejected', rejection_reason: reason, rejected_at: new Date().toISOString() })
+        .eq('id', req.params.orderId).eq('vendor_id', req.vendor.id).eq('status', 'pending')
+        .select().maybeSingle();
+    if (error) return res.status(500).json({ error: error.message });
+    if (!data) return res.status(409).json({ error: 'This order has already changed. Refresh and try again.' });
+    return res.json({ success: true, order: data });
+}
+
 async function exportCsv(req, res) {
     const { data, error } = await supabase
         .from('orders')
@@ -165,4 +186,4 @@ async function exportCsv(req, res) {
     res.send(csv);
 }
 
-module.exports = { list, getOne, accept, ready, complete, exportCsv };
+module.exports = { list, getOne, accept, reject, ready, complete, exportCsv };
