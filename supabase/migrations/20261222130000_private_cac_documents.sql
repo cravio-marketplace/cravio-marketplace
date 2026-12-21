@@ -20,20 +20,41 @@ ALTER TABLE public.vendors
   ADD COLUMN IF NOT EXISTS verification_reviewed_by uuid,
   ADD COLUMN IF NOT EXISTS verification_reviewed_at timestamptz;
 
--- Remove any bucket-scoped SELECT policy that would otherwise keep anonymous
--- reads available after the bucket is made private. Service-role admin access
--- is unaffected because service_role bypasses Storage RLS.
+-- Remove bucket-scoped read policies. If an ALL policy exists, replace it
+-- with an INSERT-only policy so the existing signup uploader can still upload
+-- documents without inheriting public read access.
 DO $$
 DECLARE policy_row record;
+DECLARE insert_check text;
+DECLARE role_list text;
 BEGIN
   FOR policy_row IN
     SELECT policyname
     FROM pg_policies
     WHERE schemaname = 'storage'
       AND tablename = 'objects'
-      AND cmd IN ('SELECT', 'ALL')
+      AND cmd = 'SELECT'
       AND COALESCE(qual, '') ILIKE '%cac-documents%'
   LOOP
     EXECUTE format('DROP POLICY IF EXISTS %I ON storage.objects', policy_row.policyname);
+  END LOOP;
+
+  FOR policy_row IN
+    SELECT policyname, roles, qual, with_check
+    FROM pg_policies
+    WHERE schemaname = 'storage'
+      AND tablename = 'objects'
+      AND cmd = 'ALL'
+      AND COALESCE(qual, '') ILIKE '%cac-documents%'
+  LOOP
+    insert_check := COALESCE(policy_row.with_check, policy_row.qual, 'false');
+    role_list := array_to_string(policy_row.roles, ', ');
+    EXECUTE format('DROP POLICY IF EXISTS %I ON storage.objects', policy_row.policyname);
+    EXECUTE format(
+      'CREATE POLICY %I ON storage.objects FOR INSERT TO %s WITH CHECK (%s)',
+      policy_row.policyname,
+      role_list,
+      insert_check
+    );
   END LOOP;
 END $$;
