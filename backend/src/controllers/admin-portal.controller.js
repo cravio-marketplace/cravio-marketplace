@@ -21,6 +21,17 @@ async function vendorDetail(req,res,next){try{
    }
   }catch(documentError){console.warn('[ADMIN] CAC document path could not be resolved:',documentError.message);}
  }
+ const evidenceResult=await supabase.from('vendor_verification_evidence').select('id,evidence_method,evidence_note,storage_path,file_name,created_at').eq('vendor_id',id).order('created_at',{ascending:false});
+ if(evidenceResult.error)throw evidenceResult.error;
+ const verificationEvidence=await Promise.all((evidenceResult.data||[]).map(async evidence=>{
+  let signedUrl=null;
+  if(evidence.storage_path){
+   const signed=await supabase.storage.from('cac-documents').createSignedUrl(evidence.storage_path,300);
+   if(!signed.error)signedUrl=signed.data.signedUrl;
+   else console.warn('[ADMIN] Vendor verification evidence signing failed:',signed.error.message);
+  }
+  return {...evidence,signed_url:signedUrl};
+ }));
  const [menu,orders,cashOrders,earningsOrders]=await Promise.all([
   supabase.from('menu_items').select('*').eq('vendor_id',id).order('created_at',{ascending:false}),
   supabase.from('orders').select('id,total_price,subtotal_price,service_fee,commission_amount,status,payment_method,created_at,completed_at,settlement_due_at').eq('vendor_id',id).order('created_at',{ascending:false}).limit(100),
@@ -35,7 +46,7 @@ async function vendorDetail(req,res,next){try{
  const owed=cash.reduce((n,o)=>n+dueFor(o),0),overdue=cash.filter(o=>o.settlement_due_at&&Date.parse(o.settlement_due_at)<Date.now()).reduce((n,o)=>n+dueFor(o),0);
  const capRow=await supabase.from('platform_settings').select('value').eq('key','cash_owed_cap_kobo').maybeSingle();if(capRow.error)throw capRow.error;const cap=Number(capRow.data?.value||500000);
  const completed=earningsOrders.data||[];const earnings={completed_orders:completed.length,gmv_kobo:completed.reduce((n,o)=>n+Number(o.subtotal_price??o.total_price??0),0),commission_kobo:completed.reduce((n,o)=>n+Number(o.commission_amount||0),0),service_fees_kobo:completed.reduce((n,o)=>n+Number(o.service_fee||0),0)};
- res.json({vendor:{...v.data,cac_document_signed_url:cacDocumentSignedUrl},menu:menu.data||[],orders:orders.data||[],cash_owed_kobo:owed,cash_owed_cap_kobo:cap,overdue_kobo:overdue,earnings});
+ res.json({vendor:{...v.data,cac_document_signed_url:cacDocumentSignedUrl,verification_evidence:verificationEvidence},menu:menu.data||[],orders:orders.data||[],cash_owed_kobo:owed,cash_owed_cap_kobo:cap,overdue_kobo:overdue,earnings});
 }catch(e){next(e);}}
 async function vendorAction(req,res,next){try{if(req.admin.profile.role!=='super_admin')return bad(res,'Super Admin permission required',403);const id=req.params.id,action=req.params.action;const old=await supabase.from('vendors').select('*').eq('id',id).maybeSingle();if(old.error)throw old.error;if(!old.data)return bad(res,'Vendor not found',404);let patch={};if(action==='approve'){
  const review=req.body.verification_review||{},checks=review.checks||{};
