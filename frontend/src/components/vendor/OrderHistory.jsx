@@ -21,6 +21,7 @@ const STATUS_OPTIONS = [
     { value: 'accepted', label: 'Accepted' },
     { value: 'ready', label: 'Ready' },
     { value: 'completed', label: 'Completed' },
+    { value: 'rejected', label: 'Rejected' },
 ];
 
 const TONES = {
@@ -28,6 +29,7 @@ const TONES = {
     accepted: 'blue',
     ready: 'green',
     completed: 'gray',
+    rejected: 'red',
 };
 
 export default function OrderHistory() {

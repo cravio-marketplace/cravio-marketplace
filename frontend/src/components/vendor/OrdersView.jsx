@@ -19,7 +19,7 @@ export default function OrdersView({ orders, refresh, loading }) {
     const [isModalOpen, setIsModalOpen] = useState(false);
 
     const grouped = useMemo(() => {
-        const g = { pending: [], accepted: [], ready: [], completed: [] };
+        const g = { pending: [], accepted: [], ready: [], completed: [], rejected: [] };
         for (const o of orders) {
             if (g[o.status]) g[o.status].push(o);
         }
