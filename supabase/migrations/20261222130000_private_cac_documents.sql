@@ -19,3 +19,21 @@ ALTER TABLE public.vendors
   ADD COLUMN IF NOT EXISTS verification_review jsonb,
   ADD COLUMN IF NOT EXISTS verification_reviewed_by uuid,
   ADD COLUMN IF NOT EXISTS verification_reviewed_at timestamptz;
+
+-- Remove any bucket-scoped SELECT policy that would otherwise keep anonymous
+-- reads available after the bucket is made private. Service-role admin access
+-- is unaffected because service_role bypasses Storage RLS.
+DO $$
+DECLARE policy_row record;
+BEGIN
+  FOR policy_row IN
+    SELECT policyname
+    FROM pg_policies
+    WHERE schemaname = 'storage'
+      AND tablename = 'objects'
+      AND cmd = 'SELECT'
+      AND COALESCE(qual, '') ILIKE '%cac-documents%'
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON storage.objects', policy_row.policyname);
+  END LOOP;
+END $$;
