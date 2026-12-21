@@ -11,6 +11,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../contexts/AuthContext';
+import { resendConfirmation } from '../api/auth';
 import Button from '../components/common/Button';
 import Input from '../components/common/Input';
 import AuthShell from '../components/auth/AuthShell';
@@ -50,6 +51,8 @@ export default function Login() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [rejected, setRejected] = useState(null); // { reason } | null
+    const [resending, setResending] = useState(false);
+    const [resendMessage, setResendMessage] = useState('');
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -73,6 +76,7 @@ export default function Login() {
             if (data?.code === 'EMAIL_NOT_VERIFIED') {
                 const message = 'Please verify your email before signing in.';
                 setError(message);
+                setResendMessage('');
                 toast.error(message);
                 return;
             }
@@ -166,6 +170,26 @@ export default function Login() {
                         </Link>
                     </div>
                 </div>
+
+                {error && /verify your email/i.test(error) && (
+                    <div className="space-y-2">
+                        <Button type="button" variant="secondary" loading={resending} disabled={resending || !email.trim()} onClick={async () => {
+                            setResending(true);
+                            setResendMessage('');
+                            try {
+                                const { data } = await resendConfirmation(email);
+                                setResendMessage(data?.message || 'Check your inbox and spam folder for a fresh confirmation link.');
+                            } catch (sendError) {
+                                setResendMessage(sendError.response?.data?.error || 'We could not send the email. Please try again later.');
+                            } finally {
+                                setResending(false);
+                            }
+                        }} className="w-full">
+                            {resending ? 'Sending confirmation…' : 'Resend confirmation email'}
+                        </Button>
+                        {resendMessage && <p role="status" className="text-xs text-gray-600">{resendMessage}</p>}
+                    </div>
+                )}
 
                 <Button type="submit" size="lg" loading={loading} className="w-full">
                     Sign in
