@@ -1,5 +1,6 @@
 const router = require('express').Router();
 const { verifyVendor } = require('../middleware/auth');
+const notifications = require('../controllers/notifications.controller');
 const {
     getMe,
     updateProfile,
@@ -11,6 +12,9 @@ const {
     settlementSummary,
 } = require('../controllers/vendor.controller');
 
+router.get('/notifications', verifyVendor, notifications.list);
+router.patch('/notifications/read-all', verifyVendor, notifications.markAllRead);
+router.patch('/notifications/:notificationId/read', verifyVendor, notifications.markRead);
 router.get('/me', verifyVendor, getMe);
 router.put('/profile', verifyVendor, updateProfile);
 router.patch('/status', verifyVendor, updateStatus);
