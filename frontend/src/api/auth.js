@@ -10,6 +10,7 @@ import supabase from './supabaseClient';
 
 export const login = (payload) => API.post('/auth/login', payload);
 export const signup = (payload) => API.post('/auth/signup', payload);
+export const resendConfirmation = (email) => API.post('/auth/resend-confirmation', { email });
 
 export const changePassword = (payload) => API.post('/vendor/change-password', payload);
 
