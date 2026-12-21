@@ -123,7 +123,7 @@ async function create(req, res, next) {
 async function listMine(req, res, next) {
     try {
         const { data, error } = await supabase.from('orders')
-            .select('id,vendor_id,customer_id,student_name,items,subtotal_price,service_fee,commission_amount,total_price,payment_method,payment_status,status,payment_expires_at,paid_at,gateway_fee_kobo,pickup_code,pickup_point,pickup_instructions,created_at,updated_at')
+            .select('id,vendor_id,customer_id,student_name,items,subtotal_price,service_fee,commission_amount,total_price,payment_method,payment_status,status,payment_expires_at,paid_at,gateway_fee_kobo,pickup_code,pickup_point,pickup_instructions,rejection_reason,rejected_at,created_at,updated_at')
             .eq('customer_id', req.customer.id).order('created_at', { ascending: false }).limit(100);
         if (error) throw error;
         return res.json({ success: true, orders: data || [] });
