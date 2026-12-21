@@ -119,7 +119,26 @@ function scoreSignup({ channel, value }) {
  * Persist risk signals onto an existing vendor row. Best-effort: a flag
  * write that fails must NOT block signup.
  */
-async function flagIfSuspicious({ vendorId, channel, value, risk }) {
+
+/**
+ * Score both independently verified contact channels together. A single
+ * soft signal must not block a legitimate small vendor; the threshold only
+ * marks an application for manual review.
+ */
+function scoreVendorSignup({ email, phone }) {
+    const emailResult = scoreSignup({ channel: 'email', value: String(email || '').trim().toLowerCase() });
+    const phoneResult = phone
+        ? scoreSignup({ channel: 'phone', value: String(phone).trim() })
+        : { score: 0, reasons: [], is_suspicious: false };
+    const score = Math.min(100, emailResult.score + phoneResult.score);
+    const reasons = [
+        ...emailResult.reasons.map((reason) => `email:${reason}`),
+        ...phoneResult.reasons.map((reason) => `phone:${reason}`),
+    ];
+    return { score, reasons, is_suspicious: score >= SUSPICIOUS_THRESHOLD };
+}
+
+async function flagIfSuspicious({ vendorId, risk }) {
     if (!vendorId || !risk) return;
     if (!risk.is_suspicious) return;
 
@@ -130,7 +149,7 @@ async function flagIfSuspicious({ vendorId, channel, value, risk }) {
             .update({
                 risk_score: risk.score,
                 risk_reasons: risk.reasons,
-                is_suspicious: true,
+                is_suspicious: Boolean(risk.is_suspicious),
                 risk_checked_at: new Date().toISOString(),
             })
             .eq('id', vendorId);
