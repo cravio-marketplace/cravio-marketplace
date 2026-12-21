@@ -18,6 +18,8 @@ const SORTS = [
     { value: 'meal', label: 'Meal time' },
 ];
 
+const isPlaceholderCategory = (value) => String(value || '').trim().toUpperCase() === 'CREATE_NEW';
+
 export default function MenuGrid({
     menu,
     onAdd,
@@ -34,6 +36,7 @@ export default function MenuGrid({
     const [restockTarget, setRestockTarget] = useState(null);
     const [restockQty, setRestockQty] = useState('');
     const [menuOpenId, setMenuOpenId] = useState(null);
+    const visibleCategories = categories.filter((c) => !isPlaceholderCategory(c.name));
 
     const visible = useMemo(() => {
         let list = [...menu];
@@ -78,7 +81,7 @@ export default function MenuGrid({
                     />
                 </div>
                 <Select
-                    options={[{ value: '', label: 'All categories' }, ...categories.map((c) => ({ value: c.name, label: c.name }))]}
+                    options={[{ value: '', label: 'All categories' }, ...visibleCategories.map((c) => ({ value: c.name, label: c.name }))]}
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-44"
@@ -105,7 +108,7 @@ export default function MenuGrid({
                 <EmptyState variant="search" />
             ) : (
                 <div className="space-y-8">
-                    {categories.map((cat) => {
+                    {visibleCategories.map((cat) => {
                         const itemsInCategory = visible.filter(i => i.category === cat.name);
                         if (itemsInCategory.length === 0) return null;
                         return (
@@ -136,7 +139,7 @@ export default function MenuGrid({
 
                     {/* Uncategorized items */}
                     {(() => {
-                        const uncategorized = visible.filter(i => !i.category);
+                        const uncategorized = visible.filter(i => !i.category || isPlaceholderCategory(i.category));
                         if (uncategorized.length === 0) return null;
                         return (
                             <div className="space-y-3">

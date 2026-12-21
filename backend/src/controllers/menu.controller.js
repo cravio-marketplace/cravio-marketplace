@@ -66,7 +66,7 @@ async function create(req, res) {
     if (low_stock_threshold !== undefined && low_stock_threshold < 0) return res.status(400).json({ error: 'Threshold cannot be negative' });
 
     const suggested = await suggestCategory(req.vendor.id, name);
-    const finalCategory = category || suggested;
+    const finalCategory = category && String(category).trim().toUpperCase() !== 'CREATE_NEW' ? category : suggested;
 
     const { data: menuItem, error } = await supabase
         .from('menu_items')
@@ -159,7 +159,7 @@ async function update(req, res) {
         if (key === 'price' && !isValidPriceKobo(value)) return res.status(400).json({ error: 'Price must be a positive whole-number amount in kobo.' });
         if (key === 'quantity' && value < 0) return res.status(400).json({ error: 'Quantity cannot be negative' });
         if (key === 'low_stock_threshold' && value < 0) return res.status(400).json({ error: 'Threshold cannot be negative' });
-        patch[key] = value;
+        patch[key] = key === 'category' && typeof value === 'string' && value.trim().toUpperCase() === 'CREATE_NEW' ? null : value;
     }
 
     const { data, error } = await supabase

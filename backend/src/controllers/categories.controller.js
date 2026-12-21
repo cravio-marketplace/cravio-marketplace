@@ -16,13 +16,14 @@ async function list(req, res) {
         .eq('vendor_id', req.vendor.id)
         .order('name');
     if (error) return res.status(500).json({ error: error.message });
-    res.json({ success: true, categories: data });
+    res.json({ success: true, categories: (data || []).filter((category) => String(category.name || '').trim().toUpperCase() !== 'CREATE_NEW') });
 }
 
 async function create(req, res) {
     const raw = typeof req.body?.name === 'string' ? req.body.name : '';
     const name = raw.trim();
     if (!name) return res.status(400).json({ error: 'Category name required' });
+    if (name.toUpperCase() === 'CREATE_NEW') return res.status(400).json({ error: 'That category name is reserved. Enter a real category name.' });
 
     // Case-insensitive dedupe. UNIQUE(vendor_id, name) protects against a
     // race, but pre-checking gives the user a clean 409 with a friendly
