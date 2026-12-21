@@ -31,7 +31,7 @@ BEGIN
     FROM pg_policies
     WHERE schemaname = 'storage'
       AND tablename = 'objects'
-      AND cmd = 'SELECT'
+      AND cmd IN ('SELECT', 'ALL')
       AND COALESCE(qual, '') ILIKE '%cac-documents%'
   LOOP
     EXECUTE format('DROP POLICY IF EXISTS %I ON storage.objects', policy_row.policyname);
