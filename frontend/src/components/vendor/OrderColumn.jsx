@@ -28,6 +28,7 @@ const COLUMN_DEFS = {
         tone: 'green',
         cta: 'Complete',
     },
+    rejected: { title: 'Rejected', icon: Package, tone: 'red', cta: null },
     completed: {
         title: 'Completed',
         icon: Package,
