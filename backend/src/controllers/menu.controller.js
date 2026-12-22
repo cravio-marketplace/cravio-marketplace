@@ -91,7 +91,8 @@ async function create(req, res) {
 
     if (!name || typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Name is required.' });
     if (!isValidPriceKobo(price)) return res.status(400).json({ error: 'Price must be a positive whole-number amount in kobo.' });
-    if (!hasValidVariations(variations)) return res.status(400).json({ error: 'Each variation needs a name and a positive whole-number price in kobo.' });\n    if (!hasValidCustomizationGroups(customization_groups)) return res.status(400).json({ error: 'Check the meal customisation groups, selection limits and option prices.' });
+    if (!hasValidVariations(variations)) return res.status(400).json({ error: 'Each variation needs a name and a positive whole-number price in kobo.' });
+    if (!hasValidCustomizationGroups(customization_groups)) return res.status(400).json({ error: 'Check the meal customisation groups, selection limits and option prices.' });
     if (quantity !== undefined && quantity < 0) return res.status(400).json({ error: 'Quantity cannot be negative' });
     if (low_stock_threshold !== undefined && low_stock_threshold < 0) return res.status(400).json({ error: 'Threshold cannot be negative' });
 
