@@ -319,7 +319,7 @@ export default function Dashboard() {
     return (
         <div className="flex min-h-screen h-[100dvh] min-w-0 overflow-hidden bg-[#F8F9FB]">
             <Sidebar activeView={activeView} setActiveView={setActiveView} />
-            <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-0">
+            <div className="flex min-w-0 flex-1 flex-col pb-24 lg:pb-0">
                 <Header vendor={vendor} stats={stats} pendingOrders={orders} />
                 <main className="vendor-dashboard-main min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 space-y-5">
                     {activeView === 'orders' && (
