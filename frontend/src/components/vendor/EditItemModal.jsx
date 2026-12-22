@@ -30,6 +30,7 @@ export default function EditItemModal({ item, categories = [], onClose, onSave }
         meal_time: item?.meal_time || [],
         image_url: item?.image_url || '',
         variations: item?.variations || [],
+        customization_groups: (item?.customization_groups || []).map((group) => ({ ...group, options: (group.options || []).map((option) => ({ ...option, price: (Number(option.price || 0) / 100).toString() })) })),
     });
     const [loading, setLoading] = useState(false);
     const [uploading, setUploading] = useState(false);
@@ -53,6 +54,30 @@ export default function EditItemModal({ item, categories = [], onClose, onSave }
     const applySuggestedVariations = () => {
         set({ variations: suggestedVariations() });
         toast.success('Suggested options added. Review each price before saving.');
+    };
+
+
+    const addCustomizationGroup = () => set({ customization_groups: [...form.customization_groups, { id: crypto.randomUUID(), name: '', selection_type: 'multiple', required: false, min_selections: 0, max_selections: 1, options: [] }] });
+    const updateCustomizationGroup = (index, patch) => {
+        const groups = [...form.customization_groups]; groups[index] = { ...groups[index], ...patch };
+        if (patch.selection_type === 'single') groups[index].max_selections = 1;
+        set({ customization_groups: groups });
+    };
+    const removeCustomizationGroup = (index) => set({ customization_groups: form.customization_groups.filter((_, i) => i !== index) });
+    const addCustomizationOption = (groupIndex) => {
+        const groups = [...form.customization_groups];
+        groups[groupIndex] = { ...groups[groupIndex], options: [...groups[groupIndex].options, { id: crypto.randomUUID(), name: '', price: '0', available: true, max_quantity: 1 }] };
+        set({ customization_groups: groups });
+    };
+    const updateCustomizationOption = (groupIndex, optionIndex, patch) => {
+        const groups = [...form.customization_groups], options = [...groups[groupIndex].options];
+        options[optionIndex] = { ...options[optionIndex], ...patch }; groups[groupIndex] = { ...groups[groupIndex], options };
+        set({ customization_groups: groups });
+    };
+    const removeCustomizationOption = (groupIndex, optionIndex) => {
+        const groups = [...form.customization_groups];
+        groups[groupIndex] = { ...groups[groupIndex], options: groups[groupIndex].options.filter((_, i) => i !== optionIndex) };
+        set({ customization_groups: groups });
     };
 
     const toggleMeal = (id) =>
@@ -110,6 +135,15 @@ export default function EditItemModal({ item, categories = [], onClose, onSave }
                 low_stock_threshold: parseInt(form.low_stock_threshold, 10) || 5,
                 meal_time: form.meal_time,
                 image_url: form.image_url || null,
+                customization_groups: form.customization_groups.filter((group) => group.name.trim() && group.options.length > 0).map((group) => ({
+                    ...group,
+                    min_selections: group.required ? Math.max(1, Number(group.min_selections || 1)) : Number(group.min_selections || 0),
+                    max_selections: group.selection_type === 'single' ? 1 : Math.max(1, Number(group.max_selections || group.options.length)),
+                    options: group.options.filter((option) => option.name.trim()).map((option) => ({
+                        ...option, price: Math.max(0, Math.round(Number(option.price || 0) * 100)),
+                        max_quantity: Math.max(1, Math.min(20, Number(option.max_quantity || 1))),
+                    })),
+                })),
                 variations: form.variations
                     .filter((v) => v.name && v.price)
                     .map((v) => ({
@@ -263,6 +297,35 @@ export default function EditItemModal({ item, categories = [], onClose, onSave }
                         })}
                     </div>
                 </div>
+
+                <section className="space-y-3 rounded-2xl border border-orange-100 bg-orange-50/40 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div><h3 className="text-sm font-semibold text-gray-900">Meal customisation</h3><p className="mt-1 text-xs text-gray-500">Add options specific to this meal. Extra prices are added to the base price.</p></div>
+                        <Button type="button" variant="secondary" onClick={addCustomizationGroup}><Plus size={14}/> Add option group</Button>
+                    </div>
+                    {form.customization_groups.length === 0 && <p className="rounded-xl border border-dashed border-orange-200 bg-white p-4 text-xs text-gray-500">Examples: Proteins, Toppings, Sides, Quantity or Preparation style.</p>}
+                    {form.customization_groups.map((group, groupIndex) => <div key={group.id} className="space-y-3 rounded-xl border border-gray-200 bg-white p-3">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <input value={group.name} onChange={(e) => updateCustomizationGroup(groupIndex, { name: e.target.value })} placeholder="Group name (e.g. Proteins)" className="min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-sm"/>
+                            <select value={group.selection_type} onChange={(e) => updateCustomizationGroup(groupIndex, { selection_type: e.target.value })} className="min-w-0 rounded-lg border border-gray-200 px-3 py-2 text-sm"><option value="single">Choose one</option><option value="multiple">Choose multiple</option></select>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3 text-xs">
+                            <label className="flex items-center gap-2"><input type="checkbox" checked={!!group.required} onChange={(e) => updateCustomizationGroup(groupIndex, { required: e.target.checked, min_selections: e.target.checked ? Math.max(1, Number(group.min_selections || 1)) : 0 })}/> Required</label>
+                            <label className="flex items-center gap-2">Minimum <input type="number" min="0" max={group.options.length} value={group.min_selections} onChange={(e) => updateCustomizationGroup(groupIndex, { min_selections: Number(e.target.value) })} className="w-16 rounded-lg border border-gray-200 px-2 py-1.5"/></label>
+                            {group.selection_type === 'multiple' && <label className="flex items-center gap-2">Maximum choices <input type="number" min="1" max={Math.max(1,group.options.length)} value={group.max_selections} onChange={(e) => updateCustomizationGroup(groupIndex, { max_selections: Number(e.target.value) })} className="w-16 rounded-lg border border-gray-200 px-2 py-1.5"/></label>}
+                            <button type="button" onClick={() => removeCustomizationGroup(groupIndex)} className="ml-auto text-xs font-semibold text-red-500">Remove group</button>
+                        </div>
+                        <div className="space-y-2">
+                            {group.options.map((option, optionIndex) => <div key={option.id} className="grid grid-cols-12 items-center gap-2 rounded-lg bg-gray-50 p-2">
+                                <input value={option.name} onChange={(e) => updateCustomizationOption(groupIndex, optionIndex, { name: e.target.value })} placeholder="Choice (e.g. Chicken)" className="col-span-12 min-w-0 rounded-lg border border-gray-200 px-2 py-2 text-sm sm:col-span-5"/>
+                                <input type="number" min="0" step="0.01" value={option.price} onChange={(e) => updateCustomizationOption(groupIndex, optionIndex, { price: e.target.value })} placeholder="Extra ₦" className="col-span-5 min-w-0 rounded-lg border border-gray-200 px-2 py-2 text-sm sm:col-span-3"/>
+                                <label className="col-span-4 flex items-center gap-1 text-[10px] text-gray-600 sm:col-span-2">Max <input type="number" min="1" max="20" value={option.max_quantity || 1} onChange={(e) => updateCustomizationOption(groupIndex, optionIndex, { max_quantity: Number(e.target.value) })} className="w-12 rounded border border-gray-200 px-1 py-2"/></label>
+                                <button type="button" onClick={() => removeCustomizationOption(groupIndex, optionIndex)} aria-label="Remove option" className="col-span-3 flex h-9 items-center justify-center rounded-lg text-red-500 hover:bg-red-50 sm:col-span-2"><Trash2 size={15}/></button>
+                            </div>)}
+                        </div>
+                        <button type="button" onClick={() => addCustomizationOption(groupIndex)} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-orange-600"><Plus size={13}/> Add choice</button>
+                    </div>)}
+                </section>
 
                 <div>
                     <div className="flex items-center justify-between mb-2">
