@@ -116,3 +116,31 @@ CREATE POLICY "Vendor deletes vendor assets" ON storage.objects
     AND (storage.foldername(name))[1] = 'vendors'
     AND (storage.foldername(name))[2] = public.cravio_current_vendor_id()::text
   );
+
+-- Prevent ordinary authenticated users from assigning the vendor profile to
+-- another Auth account. Backend service-role operations and SQL-editor
+-- administration remain able to establish/repair the link.
+CREATE OR REPLACE FUNCTION public.guard_vendor_auth_user_id()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+  IF current_user IN ('postgres', 'service_role')
+     OR auth.role() = 'service_role' THEN
+    RETURN NEW;
+  END IF;
+
+  IF NEW.auth_user_id IS DISTINCT FROM OLD.auth_user_id THEN
+    RAISE EXCEPTION 'Vendor Auth identity links can only be changed by Cravio administration';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS guard_vendor_auth_user_id_trigger ON public.vendors;
+CREATE TRIGGER guard_vendor_auth_user_id_trigger
+  BEFORE UPDATE OF auth_user_id ON public.vendors
+  FOR EACH ROW
+  EXECUTE FUNCTION public.guard_vendor_auth_user_id();
