@@ -68,3 +68,59 @@
     display: none;                    /* Chromium / Safari */
   }
 }
+
+
+/* Responsive hardening for the vendor portal */
+html, body, #root { width: 100%; min-width: 320px; max-width: 100%; }
+body { overflow-x: hidden; }
+#root { min-height: 100dvh; }
+img, video, canvas, svg { max-width: 100%; }
+input, select, textarea, button { max-width: 100%; }
+input, select, textarea { min-width: 0; }
+main, section, article, header, footer, nav, form { min-width: 0; }
+table { max-width: 100%; }
+pre, code { overflow-wrap: anywhere; }
+.vendor-order-board { min-width: 0; }
+
+@media (max-width: 767px) {
+  .vendor-order-board {
+    display: flex !important;
+    gap: 12px !important;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    padding: 0 1px 10px;
+    scrollbar-width: thin;
+  }
+  .vendor-order-board > * {
+    flex: 0 0 min(86vw, 340px);
+    min-width: 0;
+    scroll-snap-align: start;
+  }
+}
+
+@media (max-width: 420px) {
+  .vendor-mobile-nav {
+    gap: 2px;
+    justify-content: flex-start;
+  }
+  .vendor-mobile-nav > button {
+    min-width: 66px;
+    flex: 0 0 66px;
+    min-height: 60px;
+    padding: 8px 3px;
+    font-size: 10px;
+  }
+  .vendor-dashboard-main {
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .vendor-mobile-nav > button { min-height: 48px; padding-top: 5px; padding-bottom: 5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vendor-order-board { scroll-behavior: auto; }
+}
