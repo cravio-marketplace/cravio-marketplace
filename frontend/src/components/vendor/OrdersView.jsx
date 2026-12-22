@@ -57,7 +57,7 @@ export default function OrdersView({ orders, refresh, loading }) {
 
     return (
         <div className="relative">
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="vendor-order-board grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {Object.entries(grouped).map(([status, list]) => (
                     <OrderColumn
                         key={status}
