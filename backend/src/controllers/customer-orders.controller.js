@@ -82,6 +82,8 @@ async function create(req, res, next) {
                 option_id: cleanText(choice?.option_id, 80),
                 quantity: Number(choice?.quantity),
             })).sort((left, right) => (left.group_id + left.option_id).localeCompare(right.group_id + right.option_id));
+            const customizationKeys = normalizedCustomizations.map((choice) => choice.group_id + ':' + choice.option_id);
+            if (new Set(customizationKeys).size !== customizationKeys.length) return res.status(400).json({ error: 'Choose each meal customisation option only once, then adjust its quantity.' });
             if (normalizedCustomizations.some((choice) => !choice.group_id || !choice.option_id
                 || !Number.isSafeInteger(choice.quantity) || choice.quantity < 1 || choice.quantity > 20)) {
                 return res.status(400).json({ error: 'One or more meal customisation choices are invalid.' });
