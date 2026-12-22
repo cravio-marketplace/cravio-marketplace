@@ -168,7 +168,7 @@ export default function OrderDetailModal({ open, onClose, orderId, refresh }) {
                                         <tr key={idx} className="hover:bg-gray-50">
                                             <td className="px-4 py-3 text-gray-800"><div className="font-medium">{item.name}</div>{item.customizations?.length > 0 && <div className="mt-1 space-y-1 rounded-lg bg-orange-50 px-2 py-2">{item.customizations.map((choice, choiceIndex) => <p key={choice.group_id + choice.option_id + choiceIndex} className="text-xs text-orange-800">{choice.group_name}: {choice.quantity} × {choice.option_name} ({formatNaira(choice.subtotal)})</p>)}</div>}{item.special_instructions && <p className="mt-1 text-xs leading-5 text-amber-700 bg-amber-50 rounded-lg px-2 py-1">Preparation: {item.special_instructions}</p>}</td>
                                             <td className="px-4 py-3 text-center text-gray-600">{item.quantity}</td>
-                                            <td className="px-4 py-3 text-right text-gray-800">{formatNaira(item.price)}</td>
+                                            <td className="px-4 py-3 text-right text-gray-800">{formatNaira(item.price * item.quantity)}</td>
                                         </tr>
                                     )) || (
                                         <tr>
