@@ -38,11 +38,14 @@ async function login(req, res) {
         });
     }
 
+    // A vendor profile may predate the Auth account or share an Auth
+    // identity with a student/staff account. Resolve by the explicit link,
+    // while retaining id=auth.uid() compatibility for existing vendors.
     const { data: vendor, error: vendorError } = await supabase
         .from('vendors')
         .select('*')
-        .eq('id', data.user.id)
-        .single();
+        .or(`id.eq.${data.user.id},auth_user_id.eq.${data.user.id}`)
+        .maybeSingle();
 
     if (vendorError || !vendor) {
         console.error('[LOGIN] Vendor profile lookup failed:', vendorError?.message || 'No vendor row');
@@ -189,6 +192,7 @@ async function signup(req, res) {
             .from('vendors')
             .insert({
                 id: authUserId,
+                auth_user_id: authUserId,
                 email: normalizedEmail,
                 phone: phoneE164 || phone,
                 business_name: String(business_name).trim(),
