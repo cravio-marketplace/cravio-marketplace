@@ -14,7 +14,9 @@ const supabaseMock = {
     from: () => ({
         select() { return this; },
         eq() { return this; },
+        or() { return this; },
         single: async () => vendorResponse,
+        maybeSingle: async () => vendorResponse,
     }),
 };
 
@@ -132,6 +134,25 @@ test('login rejects unknown verification states', async () => {
     assert.equal(res.body.verification_status, 'review');
 });
 
+test('login resolves a legacy vendor linked to a student Auth identity', async () => {
+    authResponse = {
+        ...confirmedAuth,
+        data: {
+            ...confirmedAuth.data,
+            user: { id: 'student-auth-uid', email_confirmed_at: '2026-01-01T00:00:00Z' },
+        },
+    };
+    vendorResponse = {
+        data: { ...approvedVendor, id: 'legacy-vendor-id', auth_user_id: 'student-auth-uid' },
+        error: null,
+    };
+    const res = makeResponse();
+    await login(makeLoginRequest(), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.vendor.id, 'legacy-vendor-id');
+    assert.equal(res.body.vendor.auth_user_id, 'student-auth-uid');
+});
+
 test('login allows an approved, unsuspended vendor', async () => {
     const res = makeResponse();
     await login(makeLoginRequest(), res);
@@ -192,6 +213,21 @@ test('vendor middleware rejects rejected vendors', async () => {
     await verifyVendor(makeMiddlewareRequest(), res, () => { nextCalled = true; });
     assert.equal(res.statusCode, 403);
     assert.equal(nextCalled, false);
+});
+
+test('vendor middleware resolves a linked vendor while preserving its stable ID', async () => {
+    authUserResponse = { data: { user: { id: 'student-auth-uid' } }, error: null };
+    vendorResponse = {
+        data: { ...approvedVendor, id: 'legacy-vendor-id', auth_user_id: 'student-auth-uid' },
+        error: null,
+    };
+    const req = makeMiddlewareRequest();
+    const res = makeResponse();
+    let nextCalled = false;
+    await verifyVendor(req, res, () => { nextCalled = true; });
+    assert.equal(nextCalled, true);
+    assert.equal(req.vendor.id, 'legacy-vendor-id');
+    assert.equal(req.user.id, 'student-auth-uid');
 });
 
 test('vendor middleware allows approved, unsuspended vendors', async () => {
