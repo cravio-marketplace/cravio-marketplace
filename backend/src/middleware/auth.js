@@ -32,11 +32,13 @@ const verifyVendor = async (req, res, next) => {
         return res.status(401).json({ error: 'Invalid token' });
     }
 
+    // Resolve both legacy vendors (id = Auth UID) and explicitly linked
+    // vendor profiles whose stable vendor ID differs from the Auth UID.
     const { data: vendor, error: vendorError } = await supabase
         .from('vendors')
         .select('*')
-        .eq('id', user.id)
-        .single();
+        .or(`id.eq.${user.id},auth_user_id.eq.${user.id}`)
+        .maybeSingle();
 
     if (vendorError || !vendor) {
         return res.status(403).json({ error: 'Not a registered vendor' });
