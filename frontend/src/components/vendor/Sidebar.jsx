@@ -4,6 +4,7 @@
  * On desktop it's a fixed left rail; on mobile/tablet it collapses to a
  * bottom navigation strip so the dashboard stays usable on phones.
  */
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
     ShoppingBag,
@@ -15,6 +16,7 @@ import {
     Settings,
     User,
     BookOpen,
+    MoreHorizontal,
 } from 'lucide-react';
 
 const MENU_GROUPS = [
@@ -48,6 +50,43 @@ const MENU_GROUPS = [
         ],
     },
 ];
+
+function MobileVendorNav({ activeView, setActiveView }) {
+    const [moreOpen, setMoreOpen] = useState(false);
+    const primary = [
+        { id: 'orders', label: 'Orders', icon: ShoppingBag },
+        { id: 'menu', label: 'Menu', icon: MenuIcon },
+        { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+        { id: 'profile', label: 'Account', icon: User },
+    ];
+    const moreItems = MENU_GROUPS.flatMap((group) => group.items).filter((item) => !primary.some((entry) => entry.id === item.id));
+    const activeInMore = moreItems.some((item) => item.id === activeView);
+    return (
+        <>
+            {moreOpen && <button aria-label="Close more navigation" className="fixed inset-0 z-40 bg-black/20 lg:hidden" onClick={() => setMoreOpen(false)} />}
+            {moreOpen && <div className="fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-3 z-50 w-56 rounded-2xl border border-gray-100 bg-white p-2 shadow-xl lg:hidden">
+                {moreItems.map((item) => {
+                    const Icon = item.icon;
+                    return <button key={item.id} type="button" onClick={() => { setActiveView(item.id); setMoreOpen(false); }} className={'flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium ' + (activeView === item.id ? 'bg-brand-orange-50 text-brand-orange-600' : 'text-gray-600 hover:bg-gray-50')}>
+                        <Icon size={17} />{item.label}
+                    </button>;
+                })}
+            </div>}
+            <nav aria-label="Vendor dashboard navigation" className="vendor-mobile-nav fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-gray-100 bg-white/95 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur lg:hidden" style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}>
+                {primary.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeView === item.id;
+                    return <button key={item.id} type="button" onClick={() => { setActiveView(item.id); setMoreOpen(false); }} aria-current={active ? 'page' : undefined} className={'flex min-h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold transition-colors ' + (active ? 'text-brand-orange-600' : 'text-gray-500')}>
+                        <Icon size={20} aria-hidden="true" /><span className="truncate">{item.label}</span>
+                    </button>;
+                })}
+                <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen((value) => !value)} className={'flex min-h-[62px] min-w-0 flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-semibold ' + (activeInMore || moreOpen ? 'text-brand-orange-600' : 'text-gray-500')}>
+                    <MoreHorizontal size={20} aria-hidden="true" /><span>More</span>
+                </button>
+            </nav>
+        </>
+    );
+}
 
 export default function Sidebar({ activeView, setActiveView }) {
     return (
@@ -89,28 +128,6 @@ export default function Sidebar({ activeView, setActiveView }) {
                 </div>
             </aside>
 
-            <nav aria-label="Vendor dashboard navigation" className="vendor-mobile-nav lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-gray-100 bg-white/95 shadow-large backdrop-blur" style={{ paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}>
-                <div className="no-scrollbar flex w-full items-stretch overflow-x-auto overscroll-x-contain">
-                    {MENU_GROUPS.flatMap((group) => group.items).map((item) => {
-                        const Icon = item.icon;
-                        const active = activeView === item.id;
-                        return (
-                            <button
-                                key={item.id}
-                                type="button"
-                                onClick={() => setActiveView(item.id)}
-                                aria-current={active ? 'page' : undefined}
-                                className={`flex min-w-[68px] flex-1 flex-col items-center justify-center gap-1 px-2 py-3 text-[10px] font-semibold transition-colors ${
-                                    active ? 'bg-brand-orange-50 text-brand-orange-600' : 'text-gray-500'
-                                }`}
-                            >
-                                <Icon size={19} aria-hidden="true" />
-                                <span className="whitespace-nowrap">{item.id === 'guide' ? 'Guide' : item.label}</span>
-                            </button>
-                        );
-                    })}
-                </div>
-            </nav>
-        </>
+            <MobileVendorNav activeView={activeView} setActiveView={setActiveView} />       </>
     );
 }
