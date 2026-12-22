@@ -130,6 +130,28 @@ async function listMine(req, res, next) {
     } catch (error) { return next(error); }
 }
 
+async function cancelMine(req, res, next) {
+    try {
+        const orderId = Number(req.params.orderId);
+        if (!Number.isSafeInteger(orderId) || orderId <= 0) return res.status(400).json({ error: 'Invalid order ID.' });
+        const reason = cleanText(req.body?.reason, 300);
+        const { data, error } = await supabase.rpc('cancel_customer_order', {
+            p_order_id: orderId,
+            p_customer_id: req.customer.id,
+            p_reason: reason || null,
+        });
+        if (error) {
+            const message = error.message || 'Unable to cancel this order.';
+            if (/order not found/i.test(message)) return res.status(404).json({ error: message });
+            if (/only pending|cannot be cancelled|payment requires/i.test(message)) return res.status(409).json({ error: message });
+            return next(error);
+        }
+        return res.json({ success: true, order: data?.order || null });
+    } catch (error) {
+        return next(error);
+    }
+}
+
 async function getMine(req, res, next) {
     try {
         const orderId = Number(req.params.orderId);
