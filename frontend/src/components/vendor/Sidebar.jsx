@@ -52,7 +52,7 @@ const MENU_GROUPS = [
 export default function Sidebar({ activeView, setActiveView }) {
     return (
         <>
-            <aside className="hidden md:flex w-64 flex-col border-r border-gray-100 bg-white">
+            <aside className="hidden lg:flex w-64 flex-col border-r border-gray-100 bg-white">
                 <div className="px-6 py-5 border-b border-gray-100">
                     <Link to="/" aria-label="Vendor dashboard home" title="Go to vendor dashboard home" className="inline-flex rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-orange-500"><img src="/brand/logo-primary.png" alt="Cravio" className="h-8 w-auto max-w-[172px] object-contain object-left" /></Link>
                     <p className="text-xs text-gray-400 mt-0.5">Vendor dashboard</p>
@@ -89,7 +89,7 @@ export default function Sidebar({ activeView, setActiveView }) {
                 </div>
             </aside>
 
-            <nav aria-label="Vendor dashboard navigation" className="vendor-mobile-nav md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-gray-100 bg-white/95 shadow-large backdrop-blur" style={{ paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}>
+            <nav aria-label="Vendor dashboard navigation" className="vendor-mobile-nav lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-gray-100 bg-white/95 shadow-large backdrop-blur" style={{ paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}>
                 <div className="no-scrollbar flex w-full items-stretch overflow-x-auto overscroll-x-contain">
                     {MENU_GROUPS.flatMap((group) => group.items).map((item) => {
                         const Icon = item.icon;
