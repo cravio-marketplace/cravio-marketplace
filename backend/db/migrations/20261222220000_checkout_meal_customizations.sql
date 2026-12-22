@@ -153,6 +153,15 @@ BEGIN
     END IF;
     v_customization_count := jsonb_array_length(COALESCE(v_line->'customizations', '[]'::jsonb));
 
+    IF EXISTS (
+      SELECT 1
+      FROM jsonb_array_elements(COALESCE(v_line->'customizations', '[]'::jsonb)) selected
+      GROUP BY selected->>'group_id', selected->>'option_id'
+      HAVING COUNT(*) > 1
+    ) THEN
+      RAISE EXCEPTION 'A meal option can only be selected once; increase its quantity instead.' USING ERRCODE = '22023';
+    END IF;
+
     IF v_item_id IS NULL OR v_item_id <= 0 OR v_qty IS NULL OR v_qty < 1 OR v_qty > 20 THEN
       RAISE EXCEPTION 'Invalid cart item or quantity' USING ERRCODE = '22023';
     END IF;
