@@ -174,6 +174,7 @@ async function update(req, res) {
         meal_time,
         image_url,
         variations,
+        customization_groups,
     } = req.body;
 
     if (!hasValidVariations(variations)) return res.status(400).json({ error: 'Each variation needs a name and a positive whole-number price in kobo.' });
