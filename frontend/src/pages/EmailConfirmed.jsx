@@ -1,14 +1,28 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle2, MailWarning, ArrowRight } from 'lucide-react';
 import supabase from '../api/supabaseClient';
 
 export default function EmailConfirmed() {
     const [searchParams] = useSearchParams();
+    const navigate = useNavigate();
     const [status, setStatus] = useState('checking');
 
     useEffect(() => {
         let active = true;
+
+        // Supabase recovery links can arrive here if the project's email
+        // template/site redirect is configured for the confirmation route.
+        // Never show an email-confirmation error for a password-recovery link.
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+        const isRecoveryLink = searchParams.get('type') === 'recovery'
+            || hashParams.get('type') === 'recovery';
+
+        if (isRecoveryLink) {
+            navigate('/reset-password', { replace: true });
+            return () => { active = false; };
+        }
+
         const hasProviderError = searchParams.has('error') || searchParams.has('error_description');
         if (hasProviderError) {
             setStatus('error');
@@ -16,8 +30,6 @@ export default function EmailConfirmed() {
         }
 
         const checkSession = async () => {
-            // The backend initiates signup, so the PKCE verifier is not stored
-            // in this browser. Verify Supabase's email token_hash directly.
             const tokenHash = searchParams.get('token_hash');
             const type = searchParams.get('type');
             if (tokenHash && type === 'signup') {
@@ -39,15 +51,21 @@ export default function EmailConfirmed() {
             else setStatus('error');
         };
         checkSession();
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
             if (!active) return;
+            if (event === 'PASSWORD_RECOVERY') {
+                navigate('/reset-password', { replace: true });
+                return;
+            }
             setStatus(session?.user?.email_confirmed_at ? 'success' : 'error');
         });
+
         return () => {
             active = false;
             subscription.unsubscribe();
         };
-    }, [searchParams]);
+    }, [navigate, searchParams]);
 
     const success = status === 'success';
     const checking = status === 'checking';
@@ -61,7 +79,7 @@ export default function EmailConfirmed() {
                 </div>
                 <p className="mt-6 text-[10px] font-extrabold tracking-[1.8px] text-[#b27a53]">{checking ? 'VERIFYING EMAIL' : success ? 'EMAIL VERIFIED' : 'CONFIRMATION LINK ISSUE'}</p>
                 <h1 className="mt-2 font-heading text-3xl font-bold tracking-tight">{checking ? 'Confirming your email…' : success ? 'Your email has been confirmed!' : 'We couldn’t confirm your email'}</h1>
-                <p className="mt-3 text-sm leading-6 text-[#817971]">{checking ? 'Please wait while Cravio verifies your confirmation link.' : success ? 'Your email address is now verified. Return to Cravio to continue with your vendor account.' : 'This link may have expired or already been used. Return to Cravio and contact support if you need a new confirmation link.'}</p>
+                <p className="mt-3 text-sm leading-6 text-[#817971]">{checking ? 'Please wait while Cravio verifies your confirmation link.' : success ? 'Your email address is now verified. Return to Cravio to continue with your vendor account.' : 'This link may have expired or already been used. Return to Cravio and request a new confirmation link if you still need one.'}</p>
                 {!checking && <Link to="/login" className="mt-7 inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-orange px-5 text-sm font-bold text-white">Return to Cravio <ArrowRight size={16}/></Link>}
             </section>
         </main>
