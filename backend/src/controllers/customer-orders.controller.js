@@ -65,7 +65,8 @@ async function create(req, res, next) {
             return res.status(409).json({ error: 'This vendor is not accepting orders right now.' });
         }
 
-        // Aggregate repeated lines before passing them to the transactional RPC.
+        // Aggregate only identical menu/customisation/instruction combinations.
+        // Different customisations of the same meal remain separate order lines.
         const quantities = new Map();
         for (const line of items) {
             const itemId = Number(line?.menu_item_id);
@@ -73,12 +74,24 @@ async function create(req, res, next) {
             if (!Number.isSafeInteger(itemId) || itemId <= 0 || !Number.isSafeInteger(quantity) || quantity <= 0 || quantity > MAX_QUANTITY_PER_LINE) {
                 return res.status(400).json({ error: 'One or more cart items are invalid.' });
             }
-            const previous = quantities.get(itemId) || { quantity: 0, special_instructions: '' };
+            const note = cleanText(line?.special_instructions, 300);
+            const rawCustomizations = Array.isArray(line?.customizations) ? line.customizations : [];
+            if (rawCustomizations.length > 30) return res.status(400).json({ error: 'Too many meal customisation choices.' });
+            const normalizedCustomizations = rawCustomizations.map((choice) => ({
+                group_id: cleanText(choice?.group_id, 80),
+                option_id: cleanText(choice?.option_id, 80),
+                quantity: Number(choice?.quantity),
+            })).sort((left, right) => (left.group_id + left.option_id).localeCompare(right.group_id + right.option_id));
+            if (normalizedCustomizations.some((choice) => !choice.group_id || !choice.option_id
+                || !Number.isSafeInteger(choice.quantity) || choice.quantity < 1 || choice.quantity > 20)) {
+                return res.status(400).json({ error: 'One or more meal customisation choices are invalid.' });
+            }
+            const key = JSON.stringify([itemId, note, normalizedCustomizations]);
+            const previous = quantities.get(key) || { menu_item_id: itemId, quantity: 0, special_instructions: note, customizations: normalizedCustomizations };
             const combined = previous.quantity + quantity;
             if (combined > MAX_QUANTITY_PER_LINE) return res.status(400).json({ error: 'The quantity for an item cannot exceed 20.' });
-            const note = cleanText(line?.special_instructions, 300);
-            const mergedNotes = [...new Set([previous.special_instructions, note].filter(Boolean))].join(' | ').slice(0, 300);
-            quantities.set(itemId, { quantity: combined, special_instructions: mergedNotes });
+            previous.quantity = combined;
+            quantities.set(key, previous);
         }
 
         const settings = await platformFees();
@@ -91,7 +104,7 @@ async function create(req, res, next) {
             p_student_phone: cleanText(studentPhone, 24),
             p_pickup_point: cleanText(pickupPoint, 160),
             p_pickup_instructions: cleanText(pickupInstructions, 500),
-            p_items: [...quantities.entries()].map(([menu_item_id, line]) => ({ menu_item_id, quantity: line.quantity, special_instructions: line.special_instructions })),
+            p_items: [...quantities.values()],
             p_payment_method: paymentMethod,
             p_service_fee_rate_bps: settings.service_fee_rate_bps,
             p_service_fee_min_kobo: settings.service_fee_min_kobo,
