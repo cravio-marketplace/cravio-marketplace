@@ -41,7 +41,8 @@ const hasValidCustomizationGroups = (groups) => {
     }
     return true;
 };
-\nconst hasValidVariations = (variations) => !Array.isArray(variations) || variations.every((v) =>
+
+const hasValidVariations = (variations) => !Array.isArray(variations) || variations.every((v) =>
     v && typeof v.name === 'string' && v.name.trim().length > 0 && isValidPriceKobo(v.price)
 );
 
@@ -87,6 +88,7 @@ async function create(req, res) {
         meal_time,
         image_url,
         variations,
+        customization_groups,
     } = req.body;
 
     if (!name || typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Name is required.' });
@@ -111,6 +113,7 @@ async function create(req, res) {
             low_stock_threshold: low_stock_threshold ?? 5,
             meal_time: meal_time || [],
             image_url: image_url || null,
+            customization_groups: customization_groups || [],
         })
         .select()
         .single();
@@ -173,7 +176,8 @@ async function update(req, res) {
         variations,
     } = req.body;
 
-    if (!hasValidVariations(variations)) return res.status(400).json({ error: 'Each variation needs a name and a positive whole-number price in kobo.' });\n    if (!hasValidCustomizationGroups(customization_groups)) return res.status(400).json({ error: 'Check the meal customisation groups, selection limits and option prices.' });
+    if (!hasValidVariations(variations)) return res.status(400).json({ error: 'Each variation needs a name and a positive whole-number price in kobo.' });
+    if (!hasValidCustomizationGroups(customization_groups)) return res.status(400).json({ error: 'Check the meal customisation groups, selection limits and option prices.' });
 
     const patch = {};
     for (const [key, value] of Object.entries({
@@ -185,6 +189,7 @@ async function update(req, res) {
         low_stock_threshold,
         meal_time,
         image_url,
+        customization_groups,
     })) {
         if (value === undefined) continue;
         if (key === 'price' && !isValidPriceKobo(value)) return res.status(400).json({ error: 'Price must be a positive whole-number amount in kobo.' });
