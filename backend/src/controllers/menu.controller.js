@@ -11,7 +11,37 @@ const { addStock } = require('../services/stock');
 
 // Menu API prices are always integer kobo. UI forms convert entered naira to kobo.
 const isValidPriceKobo = (value) => Number.isSafeInteger(value) && value > 0 && value <= 2147483647;
-const hasValidVariations = (variations) => !Array.isArray(variations) || variations.every((v) =>
+
+const hasValidCustomizationGroups = (groups) => {
+    if (groups === undefined) return true;
+    if (!Array.isArray(groups) || groups.length > 12) return false;
+    const groupIds = new Set();
+    for (const group of groups) {
+        if (!group || typeof group.id !== 'string' || !group.id.trim()
+            || typeof group.name !== 'string' || !group.name.trim()
+            || !['single', 'multiple'].includes(group.selection_type)
+            || !Array.isArray(group.options) || group.options.length < 1 || group.options.length > 30) return false;
+        if (groupIds.has(group.id)) return false;
+        groupIds.add(group.id);
+        const min = Number(group.min_selections ?? (group.required ? 1 : 0));
+        const max = Number(group.max_selections ?? (group.selection_type === 'single' ? 1 : group.options.length));
+        if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || max < 1
+            || min > max || max > group.options.length
+            || (group.selection_type === 'single' && max !== 1)) return false;
+        if (group.required === true && min < 1) return false;
+        const optionIds = new Set();
+        for (const option of group.options) {
+            if (!option || typeof option.id !== 'string' || !option.id.trim()
+                || typeof option.name !== 'string' || !option.name.trim()
+                || !Number.isSafeInteger(option.price) || option.price < 0 || option.price > 2147483647
+                || (option.max_quantity !== undefined && (!Number.isInteger(option.max_quantity) || option.max_quantity < 1 || option.max_quantity > 20))) return false;
+            if (optionIds.has(option.id)) return false;
+            optionIds.add(option.id);
+        }
+    }
+    return true;
+};
+\nconst hasValidVariations = (variations) => !Array.isArray(variations) || variations.every((v) =>
     v && typeof v.name === 'string' && v.name.trim().length > 0 && isValidPriceKobo(v.price)
 );
 
@@ -61,7 +91,7 @@ async function create(req, res) {
 
     if (!name || typeof name !== 'string' || !name.trim()) return res.status(400).json({ error: 'Name is required.' });
     if (!isValidPriceKobo(price)) return res.status(400).json({ error: 'Price must be a positive whole-number amount in kobo.' });
-    if (!hasValidVariations(variations)) return res.status(400).json({ error: 'Each variation needs a name and a positive whole-number price in kobo.' });
+    if (!hasValidVariations(variations)) return res.status(400).json({ error: 'Each variation needs a name and a positive whole-number price in kobo.' });\n    if (!hasValidCustomizationGroups(customization_groups)) return res.status(400).json({ error: 'Check the meal customisation groups, selection limits and option prices.' });
     if (quantity !== undefined && quantity < 0) return res.status(400).json({ error: 'Quantity cannot be negative' });
     if (low_stock_threshold !== undefined && low_stock_threshold < 0) return res.status(400).json({ error: 'Threshold cannot be negative' });
 
@@ -142,7 +172,7 @@ async function update(req, res) {
         variations,
     } = req.body;
 
-    if (!hasValidVariations(variations)) return res.status(400).json({ error: 'Each variation needs a name and a positive whole-number price in kobo.' });
+    if (!hasValidVariations(variations)) return res.status(400).json({ error: 'Each variation needs a name and a positive whole-number price in kobo.' });\n    if (!hasValidCustomizationGroups(customization_groups)) return res.status(400).json({ error: 'Check the meal customisation groups, selection limits and option prices.' });
 
     const patch = {};
     for (const [key, value] of Object.entries({
