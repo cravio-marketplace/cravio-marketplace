@@ -178,4 +178,4 @@ async function createReview(req,res,next){
  }catch(e){return next(e);}
 }
 
-module.exports = { feePreview, create, listMine, getMine, getMyReview, createReview };
+module.exports = { feePreview, create, listMine, getMine, cancelMine, getMyReview, createReview };
