@@ -89,21 +89,23 @@ export default function Sidebar({ activeView, setActiveView }) {
                 </div>
             </aside>
 
-            <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-gray-100 shadow-large">
-                <div className="grid grid-cols-6">
-                    {MENU_GROUPS.flatMap((group) => group.items).slice(0, 6).map((item) => {
+            <nav aria-label="Vendor dashboard navigation" className="vendor-mobile-nav md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-gray-100 bg-white/95 shadow-large backdrop-blur" style={{ paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}>
+                <div className="no-scrollbar flex w-full items-stretch overflow-x-auto overscroll-x-contain">
+                    {MENU_GROUPS.flatMap((group) => group.items).map((item) => {
                         const Icon = item.icon;
                         const active = activeView === item.id;
                         return (
                             <button
                                 key={item.id}
+                                type="button"
                                 onClick={() => setActiveView(item.id)}
-                                className={`flex flex-col items-center gap-0.5 py-3 text-xs font-medium ${
-                                    active ? 'text-brand-orange-500' : 'text-gray-500'
+                                aria-current={active ? 'page' : undefined}
+                                className={`flex min-w-[68px] flex-1 flex-col items-center justify-center gap-1 px-2 py-3 text-[10px] font-semibold transition-colors ${
+                                    active ? 'bg-brand-orange-50 text-brand-orange-600' : 'text-gray-500'
                                 }`}
                             >
-                                <Icon size={20} />
-                                <span>{item.id === 'guide' ? 'Guide' : item.label}</span>
+                                <Icon size={19} aria-hidden="true" />
+                                <span className="whitespace-nowrap">{item.id === 'guide' ? 'Guide' : item.label}</span>
                             </button>
                         );
                     })}
