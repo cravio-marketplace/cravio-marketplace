@@ -34,10 +34,11 @@ BEGIN
     RAISE EXCEPTION 'Only pending orders can be cancelled. Contact support if you need help.' USING ERRCODE = 'P0001';
   END IF;
 
-  -- Online payments require a coordinated gateway cancellation/refund flow.
-  -- Do not mark an online order cancelled while a gateway payment may still settle.
-  IF v_order.payment_method <> 'cash' OR v_order.payment_status <> 'unpaid' THEN
-    RAISE EXCEPTION 'This order cannot be cancelled here because its payment requires a payment-support check.' USING ERRCODE = 'P0001';
+  -- Only unpaid orders can be cancelled. If a pending Flutterwave attempt
+  -- later settles, apply_flutterwave_payment detects the cancelled order and
+  -- creates the required automatic refund record rather than reviving it.
+  IF v_order.payment_status <> 'unpaid' THEN
+    RAISE EXCEPTION 'A paid or expired order cannot be cancelled from this screen.' USING ERRCODE = 'P0001';
   END IF;
 
   FOR v_line IN SELECT value FROM jsonb_array_elements(COALESCE(v_order.items, '[]'::jsonb))
