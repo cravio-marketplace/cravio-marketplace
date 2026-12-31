@@ -125,9 +125,9 @@ export function AuthProvider({ children }) {
             async signIn(payload) {
                 try {
                     const { rememberMe = false, ...credentials } = payload || {};
-                    // NUCLEAR OPTION: Clear all existing Supabase sessions
-                    // before attempting a new login. This prevents Account A survival.
-                    await supabase.auth.signOut();
+                    // Clear only this vendor portal's local session before switching accounts.
+                    // A global sign-out would revoke sessions used by customer/admin portals.
+                    await supabase.auth.signOut({ scope: 'local' });
                     removeStoredItem(TOKEN_KEY);
                     removeStoredItem(VENDOR_KEY);
                     setRememberMe(rememberMe);
@@ -178,7 +178,7 @@ export function AuthProvider({ children }) {
 
             async signOut() {
                 try {
-                    await supabase.auth.signOut();
+                    await supabase.auth.signOut({ scope: 'local' });
                 } catch {
                     // best-effort
                 } finally {
