@@ -22,8 +22,8 @@ function cleanText(value, maxLength) {
 
 async function feePreview(req,res,next){
  try{const subtotalKobo=Number(req.query.subtotal_kobo);if(!Number.isSafeInteger(subtotalKobo)||subtotalKobo<=0)return res.status(400).json({error:'A valid subtotal in kobo is required.'});
- const [{count,error},settings]=await Promise.all([supabase.from('orders').select('id',{count:'exact',head:true}).eq('customer_id',req.customer.id),platformFees()]);
- if(error)throw error;const isFirstOrder=(count||0)===0;return res.json({success:true,is_first_order:isFirstOrder,service_fee:calcFee(subtotalKobo,settings,isFirstOrder),currency_unit:'kobo'});
+ const [{count,error},settings,waiver]=await Promise.all([supabase.from('orders').select('id',{count:'exact',head:true}).eq('customer_id',req.customer.id),platformFees(),supabase.from('customer_service_fee_waivers').select('active').eq('user_id',req.customer.id).maybeSingle()]);
+ if(error)throw error;if(waiver.error)throw waiver.error;const isFirstOrder=(count||0)===0;const hasNextOrderWaiver=waiver.data?.active===true;const serviceFee=(hasNextOrderWaiver|| (settings.first_order_fee_waived&&isFirstOrder))?0:calcFee(subtotalKobo,settings,false);return res.json({success:true,is_first_order:isFirstOrder,next_order_service_fee_waiver:hasNextOrderWaiver,service_fee:serviceFee,currency_unit:'kobo'});
  }catch(e){return next(e);}
 }
 async function create(req, res, next) {
