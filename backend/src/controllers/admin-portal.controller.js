@@ -33,7 +33,7 @@ async function vendorDetail(req,res,next){try{
   return {...evidence,signed_url:signedUrl};
  }));
  const [menu,orders,cashOrders,earningsOrders]=await Promise.all([
-  supabase.from('menu_items').select('*').eq('vendor_id',id).order('created_at',{ascending:false}),
+  supabase.from('menu_items').select('*').eq('vendor_id',id).order('id',{ascending:false}),
   supabase.from('orders').select('id,total_price,subtotal_price,service_fee,commission_amount,status,payment_method,created_at,completed_at,settlement_due_at').eq('vendor_id',id).order('created_at',{ascending:false}).limit(100),
   supabase.from('orders').select('id,service_fee,commission_amount,settlement_due_at').eq('vendor_id',id).eq('payment_method','cash').eq('status','completed'),
   supabase.from('orders').select('id,subtotal_price,total_price,commission_amount,service_fee').eq('vendor_id',id).eq('status','completed')
