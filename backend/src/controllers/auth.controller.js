@@ -316,7 +316,7 @@ async function signup(req, res) {
                 `Email: ${normalizedEmail}\n` +
                 `Phone: ${phone}\n` +
                 `Description: ${description || 'N/A'}\n` +
-                `CAC: ${cac_document_url || 'not provided'}`,
+                `CAC: ${method === 'cac' ? (evidencePublicUrl || 'upload unavailable') : 'not provided'}`,
             vendor,
         })).catch((notificationError) => {
             console.error('[SIGNUP] Admin notification failed:', notificationError.message);
