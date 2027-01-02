@@ -52,6 +52,16 @@ import {
 } from "../utils/validators";
 
 
+async function fileToBase64(file) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+    }
+    return btoa(binary);
+}
+
 export default function SignUp() {
     const { signUp } = useAuth();
     const navigate = useNavigate();
@@ -66,7 +76,7 @@ export default function SignUp() {
         address: '',
     });
     const [hours, setHours] = useState(null);
-    const [cac, setCac] = useState({ url: null, path: null, fileName: null, size: null });
+    const [cac, setCac] = useState({ file: null, fileName: null, size: null, contentType: null });
     const [evidenceMethod, setEvidenceMethod] = useState('');
     const [evidenceNote, setEvidenceNote] = useState('');
     const [errors, setErrors] = useState({});
@@ -92,7 +102,7 @@ export default function SignUp() {
             confirm_password: passwordsMatch(form.password, form.confirm_password),
             verification_method: evidenceMethod ? null : 'Choose how Cravio can verify your business',
             verification_evidence: evidenceNote.trim().length >= 10 && evidenceNote.trim().length <= 500 ? null : 'Describe your evidence in 10–500 characters',
-            verification_file: ['cac', 'stall_photo', 'kitchen_photo'].includes(evidenceMethod) && !cac.path ? 'Upload the selected evidence file' : null,
+            verification_file: ['cac', 'stall_photo', 'kitchen_photo'].includes(evidenceMethod) && !cac.file ? 'Choose the selected evidence file' : null,
         };
 
         setErrors(next);
@@ -107,6 +117,7 @@ export default function SignUp() {
 
         setLoading(true);
         try {
+            const fileBase64 = cac.file ? await fileToBase64(cac.file) : null;
             await signUp({
                 business_name: form.business_name.trim(),
                 email: form.email.trim(),
@@ -115,12 +126,13 @@ export default function SignUp() {
                 description: form.description.trim() || undefined,
                 address: form.address.trim() || undefined,
                 opening_hours: hoursToPayload(hours),
-                cac_document_url: evidenceMethod === 'cac' ? (cac.url || undefined) : undefined,
                 verification_evidence: {
                     method: evidenceMethod,
                     evidence_note: evidenceNote.trim(),
-                    storage_path: cac.path || null,
                     file_name: cac.fileName || null,
+                    content_type: cac.contentType || null,
+                    file_size: cac.size || null,
+                    file_base64: fileBase64,
                 },
             });
             
@@ -254,7 +266,7 @@ export default function SignUp() {
                             <p className="mb-2 text-xs text-gray-500">CAC is optional. Small vendors can use a stall or kitchen photo, an in-person check, a live video call, or a trusted campus reference.</p>
                             <select
                                 value={evidenceMethod}
-                                onChange={(e) => { setEvidenceMethod(e.target.value); setCac({ url: null, path: null, fileName: null, size: null }); }}
+                                onChange={(e) => { setEvidenceMethod(e.target.value); setCac({ file: null, fileName: null, size: null, contentType: null }); }}
                                 className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm"
                                 required
                             >
@@ -273,7 +285,8 @@ export default function SignUp() {
                                 <CacUploader
                                     value={cac}
                                     onChange={setCac}
-                                    label={evidenceMethod === 'cac' ? 'Upload CAC document' : evidenceMethod === 'stall_photo' ? 'Upload stall/shop photo' : 'Upload kitchen/preparation photo'}
+                                    label={evidenceMethod === 'cac' ? 'Choose CAC document' : evidenceMethod === 'stall_photo' ? 'Choose stall/shop photo' : 'Choose kitchen/preparation photo'}
+                                    allowPdf={evidenceMethod === 'cac'}
                                 />
                                 {errors.verification_file && <p className="mt-1 text-xs text-red-500">{errors.verification_file}</p>}
                             </div>
