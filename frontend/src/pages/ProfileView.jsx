@@ -159,6 +159,7 @@ function Info({ icon: Icon, label, value }) {
 
 
 function ProfileMenuTab() {
+    const { vendor } = useAuth();
     const { menu, loading, error, refresh, create, update, remove, setAvailability, restock } = useMenu();
     const [categories, setCategories] = useState([]);
     const [editorOpen, setEditorOpen] = useState(false);
@@ -212,6 +213,7 @@ function ProfileMenuTab() {
             {editorOpen && (
                 <EditItemModal
                     item={editingItem}
+                    vendorId={vendor?.id}
                     categories={menuCategories}
                     onClose={() => { setEditorOpen(false); setEditingItem(null); }}
                     onSave={async (payload) => {
