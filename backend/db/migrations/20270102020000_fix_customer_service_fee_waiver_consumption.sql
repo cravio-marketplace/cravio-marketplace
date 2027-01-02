@@ -1,5 +1,6 @@
 -- Fix one-time service-fee waiver consumption ordering.
--- Apply the waiver before insert, but only record the order reference after it exists.
+-- Reserve the waiver before insert, then attach the order ID after the row exists.
+-- Both triggers run in the order transaction, so a failed insert rolls everything back.
 
 CREATE OR REPLACE FUNCTION public.apply_customer_next_order_service_fee_waiver()
 RETURNS trigger
@@ -26,6 +27,16 @@ BEGIN
   NEW.service_fee := 0;
   NEW.total_price := NEW.subtotal_price;
 
+  -- Reserve the waiver in this transaction. The order FK is linked by the
+  -- AFTER INSERT trigger, once NEW.id exists in public.orders.
+  UPDATE public.customer_service_fee_waivers
+  SET active = false,
+      consumed_at = pg_catalog.now(),
+      consumed_order_id = NULL,
+      updated_at = pg_catalog.now()
+  WHERE user_id = NEW.customer_id
+    AND active = true;
+
   RETURN NEW;
 END;
 $$;
@@ -42,12 +53,12 @@ BEGIN
   END IF;
 
   UPDATE public.customer_service_fee_waivers
-  SET active = false,
-      consumed_at = pg_catalog.now(),
-      consumed_order_id = NEW.id,
+  SET consumed_order_id = NEW.id,
       updated_at = pg_catalog.now()
   WHERE user_id = NEW.customer_id
-    AND active = true;
+    AND active = false
+    AND consumed_order_id IS NULL
+    AND consumed_at = pg_catalog.now();
 
   RETURN NEW;
 END;
