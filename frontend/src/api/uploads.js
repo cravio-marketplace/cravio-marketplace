@@ -9,8 +9,8 @@
  *   - one place to compute the public URL the controllers expect
  *
  * Folder conventions (must match the storage RLS policies):
- *   menu/<timestamp>.<ext>          → menu item photos
- *   vendors/<auth.uid()>/<name>     → vendor logo / cover
+ *   vendors/<vendor-id>/menu/<name> → menu item photos
+ *   vendors/<vendor-id>/<name>      → vendor logo / cover
  *
  * The functions return `{ url, path }` so callers can store both the
  * public URL (for the database) and the storage path (for delete).
@@ -42,11 +42,12 @@ function safeExt(name) {
  * Upload a menu item photo. Returns { url, path } on success and throws
  * a typed Error on failure (with a friendly message).
  */
-export async function uploadMenuImage(file) {
+export async function uploadMenuImage(file, vendorId) {
     if (!file) throw new Error('No file selected');
+    if (!vendorId || typeof vendorId !== 'string') throw new Error('Your vendor account could not be identified. Please sign in again.');
     if (file.size > MAX_BYTES) throw new Error(friendlyError({ message: 'Payload too large' }));
 
-    const path = `menu/${Date.now()}.${safeExt(file.name)}`;
+    const path = `vendors/${vendorId}/menu/${Date.now()}-${crypto.randomUUID()}.${safeExt(file.name)}`;
     const { error } = await supabase.storage
         .from('menu-images')
         .upload(path, file, { upsert: true, contentType: file.type });
@@ -83,7 +84,7 @@ export async function uploadVendorAsset(kind, file, vendorId) {
 /**
  * Best-effort delete. Storage cleanup isn't critical to user flows so
  * we swallow errors and just log — the next upload will overwrite the
- * old file in the menu/ folder by timestamp.
+ * old file in the vendor-scoped folder by timestamp.
  */
 export async function deleteFromStorage(path) {
     if (!path) return;
