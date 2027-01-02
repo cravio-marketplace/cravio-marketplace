@@ -7,6 +7,7 @@
  */
 const supabase = require('../config/supabase');
 const supabaseAuth = supabase.authClient;
+const { randomUUID } = require('crypto');
 const { sendAdminNotification } = require('../services/notifications');
 const { scoreVendorSignup, flagIfSuspicious } = require('../services/risk');
 const { toE164 } = require('../services/phone');
@@ -99,7 +100,6 @@ async function signup(req, res) {
         description,
         address,
         opening_hours,
-        cac_document_url,
         verification_evidence,
     } = req.body || {};
 
@@ -112,6 +112,43 @@ async function signup(req, res) {
         return res.status(400).json({
             error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters`,
         });
+    }
+
+    const methods = ['cac', 'stall_photo', 'kitchen_photo', 'live_video', 'in_person', 'campus_reference'];
+    const method = String(verification_evidence?.method || '').trim();
+    const note = String(verification_evidence?.evidence_note || '').trim();
+    const fileRequired = ['cac', 'stall_photo', 'kitchen_photo'].includes(method);
+    const fileName = typeof verification_evidence?.file_name === 'string'
+        ? verification_evidence.file_name.trim().slice(0, 180)
+        : '';
+    const contentType = String(verification_evidence?.content_type || '').trim().toLowerCase();
+    const fileSize = Number(verification_evidence?.file_size);
+    const fileBase64 = typeof verification_evidence?.file_base64 === 'string'
+        ? verification_evidence.file_base64
+        : '';
+    const allowedTypes = method === 'cac'
+        ? ['application/pdf', 'image/jpeg', 'image/png']
+        : ['image/jpeg', 'image/png'];
+
+    if (!methods.includes(method) || note.length < 10 || note.length > 500) {
+        return res.status(400).json({ error: 'Choose a valid verification method and provide an evidence note of 10–500 characters.' });
+    }
+
+    let evidenceBuffer = null;
+    if (fileRequired) {
+        if (!fileName || !allowedTypes.includes(contentType) || !Number.isSafeInteger(fileSize) || fileSize < 1 || fileSize > 5 * 1024 * 1024 || !fileBase64 || fileBase64.length > 7 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(fileBase64)) {
+            return res.status(400).json({ error: 'Upload a valid PDF, JPG, or PNG evidence file no larger than 5 MB.' });
+        }
+        evidenceBuffer = Buffer.from(fileBase64, 'base64');
+        if (evidenceBuffer.length !== fileSize) {
+            return res.status(400).json({ error: 'The verification file could not be validated. Please choose it again.' });
+        }
+        const isPdf = contentType === 'application/pdf' && evidenceBuffer.subarray(0, 5).toString() === '%PDF-';
+        const isJpeg = contentType === 'image/jpeg' && evidenceBuffer[0] === 0xff && evidenceBuffer[1] === 0xd8 && evidenceBuffer[2] === 0xff;
+        const isPng = contentType === 'image/png' && evidenceBuffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+        if (!isPdf && !isJpeg && !isPng) {
+            return res.status(400).json({ error: 'The selected file does not match its file type.' });
+        }
     }
 
     try {
@@ -188,6 +225,24 @@ async function signup(req, res) {
         }
 
         const authUserId = authData.user.id;
+        let evidenceStoragePath = null;
+        let evidencePublicUrl = null;
+        if (evidenceBuffer) {
+            const extension = contentType === 'application/pdf' ? 'pdf' : contentType === 'image/jpeg' ? 'jpg' : 'png';
+            evidenceStoragePath = `pending/${authUserId}/${randomUUID()}.${extension}`;
+            const { error: uploadError } = await supabase.storage.from('cac-documents').upload(
+                evidenceStoragePath,
+                evidenceBuffer,
+                { contentType, cacheControl: '3600', upsert: false }
+            );
+            if (uploadError) {
+                console.error('[SIGNUP] Private verification evidence upload failed:', uploadError.message);
+                await supabase.auth.admin.deleteUser(authUserId);
+                return res.status(500).json({ error: 'Could not securely store your verification evidence. Please try again.' });
+            }
+            evidencePublicUrl = supabase.storage.from('cac-documents').getPublicUrl(evidenceStoragePath).data.publicUrl;
+        }
+
         const { data: vendor, error: vendorError } = await supabase
             .from('vendors')
             .insert({
@@ -199,7 +254,7 @@ async function signup(req, res) {
                 description: description || null,
                 address: address || null,
                 opening_hours: opening_hours || null,
-                cac_document_url: cac_document_url || null,
+                cac_document_url: method === 'cac' ? evidencePublicUrl : null,
                 verification_status: 'pending',
                 is_accepting_orders: false,
             })
@@ -214,6 +269,7 @@ async function signup(req, res) {
                 hint: vendorError.hint,
             });
 
+            if (evidenceStoragePath) await supabase.storage.from('cac-documents').remove([evidenceStoragePath]);
             const { error: cleanupError } = await supabase.auth.admin.deleteUser(authUserId);
             if (cleanupError) {
                 console.error('[SIGNUP] Failed to clean up orphan Auth user:', cleanupError.message);
@@ -225,37 +281,21 @@ async function signup(req, res) {
             });
         }
 
-        // Store the vendor's chosen verification route and supporting evidence.
-        if (verification_evidence && typeof verification_evidence === 'object') {
-            const methods = ['cac', 'stall_photo', 'kitchen_photo', 'live_video', 'in_person', 'campus_reference'];
-            const method = String(verification_evidence.method || '').trim();
-            const note = String(verification_evidence.evidence_note || '').trim();
-            const storagePath = verification_evidence.storage_path ? String(verification_evidence.storage_path) : null;
-            const fileName = verification_evidence.file_name ? String(verification_evidence.file_name).slice(0, 180) : null;
-            const fileRequired = ['cac', 'stall_photo', 'kitchen_photo'].includes(method);
-            const safePath = !storagePath || (
-                storagePath.startsWith('pending/') &&
-                !storagePath.split('/').some((part) => part === '..') &&
-                storagePath.length <= 500
-            );
-            if (!methods.includes(method) || note.length < 10 || note.length > 500 || !safePath || (fileRequired && !storagePath)) {
-                await supabase.from('vendors').delete().eq('id', authUserId);
-                await supabase.auth.admin.deleteUser(authUserId);
-                return res.status(400).json({ error: 'Choose a valid verification method and provide the required evidence details or file.' });
-            }
-            const { error: evidenceError } = await supabase.from('vendor_verification_evidence').insert({
-                vendor_id: authUserId,
-                evidence_method: method,
-                evidence_note: note,
-                storage_path: storagePath,
-                file_name: fileName,
-            });
-            if (evidenceError) {
-                console.error('[SIGNUP] Vendor evidence save failed:', evidenceError.message);
-                await supabase.from('vendors').delete().eq('id', authUserId);
-                await supabase.auth.admin.deleteUser(authUserId);
-                return res.status(500).json({ error: 'Could not save your verification evidence. Please try again.' });
-            }
+        // Evidence files are uploaded by this trusted service-role controller,
+        // never directly by an unauthenticated browser. The bucket stays private.
+        const { error: evidenceError } = await supabase.from('vendor_verification_evidence').insert({
+            vendor_id: authUserId,
+            evidence_method: method,
+            evidence_note: note,
+            storage_path: evidenceStoragePath,
+            file_name: fileRequired ? fileName : null,
+        });
+        if (evidenceError) {
+            console.error('[SIGNUP] Vendor evidence save failed:', evidenceError.message);
+            await supabase.from('vendors').delete().eq('id', authUserId);
+            if (evidenceStoragePath) await supabase.storage.from('cac-documents').remove([evidenceStoragePath]);
+            await supabase.auth.admin.deleteUser(authUserId);
+            return res.status(500).json({ error: 'Could not save your verification evidence. Please try again.' });
         }
 
         // Score both contact channels; phone-only scoring previously ignored email risk.
