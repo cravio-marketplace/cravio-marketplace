@@ -63,6 +63,9 @@ const corsOptions = {
 };
 
 app.use(cors(corsOptions));
+// Vendor evidence is base64-encoded in the signup request (max source file 5 MB).
+// Apply the larger parser only to this route; keep every other JSON endpoint at 1 MB.
+app.use('/api/auth/signup', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '1mb' }));
 
 // Keep the trusted service-role client available to server-side handlers.
