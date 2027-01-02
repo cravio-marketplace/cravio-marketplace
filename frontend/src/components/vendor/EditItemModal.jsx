@@ -19,7 +19,7 @@ import { uploadMenuImage } from '../../api/uploads';
 import { mapError } from '../../api/client';
 import { MEAL_TIME_OPTIONS } from '../../utils/constants';
 
-export default function EditItemModal({ item, categories = [], onClose, onSave }) {
+export default function EditItemModal({ item, categories = [], vendorId, onClose, onSave }) {
     const [form, setForm] = useState({
         name: item?.name || '',
         price: item ? (item.price / 100).toString() : '',
@@ -91,7 +91,7 @@ export default function EditItemModal({ item, categories = [], onClose, onSave }
         if (!file) return;
         setUploading(true);
         try {
-            const { url } = await uploadMenuImage(file);
+            const { url } = await uploadMenuImage(file, vendorId);
             set({ image_url: url });
             toast.success('Image uploaded');
         } catch (e) {
