@@ -377,6 +377,7 @@ export default function Dashboard() {
             {(showAddItem || editingItem) && (
                 <EditItemModal
                     item={editingItem}
+                    vendorId={vendor.id}
                     onClose={() => {
                         setShowAddItem(false);
                         setEditingItem(null);
