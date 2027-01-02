@@ -126,6 +126,65 @@ export default function EditItemModal({ item, categories = [], vendorId, onClose
         }
         setLoading(true);
         try {
+            // Normalize and validate customization groups before sending them.
+            // Filtering blank option names can otherwise leave a group with no
+            // valid options or selection limits larger than its saved options.
+            const normalizedCustomizationGroups = [];
+            for (const group of form.customization_groups) {
+                const groupName = String(group.name || '').trim();
+                const options = (group.options || []).filter((option) => String(option.name || '').trim());
+                if (!groupName && options.length === 0) continue;
+                if (!groupName) throw new Error('Give every meal customisation group a name.');
+                if (options.length === 0) throw new Error(`Add at least one named option to the "${groupName}" group.`);
+
+                const selectionType = group.selection_type;
+                if (!['single', 'multiple'].includes(selectionType)) {
+                    throw new Error(`Choose a valid selection type for "${groupName}".`);
+                }
+                const minSelections = group.required
+                    ? Math.max(1, Number(group.min_selections || 1))
+                    : Number(group.min_selections || 0);
+                const maxSelections = selectionType === 'single'
+                    ? 1
+                    : Number(group.max_selections || options.length);
+                if (!Number.isInteger(minSelections) || !Number.isInteger(maxSelections)
+                    || minSelections < 0 || maxSelections < 1
+                    || minSelections > maxSelections || maxSelections > options.length) {
+                    throw new Error(`Check the minimum and maximum choices for "${groupName}". You have ${options.length} valid option(s).`);
+                }
+
+                const normalizedOptions = options.map((option) => {
+                    const priceNaira = Number(option.price === '' || option.price == null ? 0 : option.price);
+                    const priceKobo = Math.round(priceNaira * 100);
+                    const maxQuantity = Number(option.max_quantity || 1);
+                    if (!Number.isFinite(priceNaira) || priceNaira < 0
+                        || !Number.isSafeInteger(priceKobo) || priceKobo > 2147483647) {
+                        throw new Error(`Enter a valid non-negative price for "${option.name.trim()}".`);
+                    }
+                    if (!Number.isInteger(maxQuantity) || maxQuantity < 1 || maxQuantity > 20) {
+                        throw new Error(`The maximum quantity for "${option.name.trim()}" must be between 1 and 20.`);
+                    }
+                    return {
+                        ...option,
+                        name: option.name.trim(),
+                        price: priceKobo,
+                        max_quantity: maxQuantity,
+                        available: option.available !== false,
+                    };
+                });
+
+                normalizedCustomizationGroups.push({
+                    ...group,
+                    id: String(group.id),
+                    name: groupName,
+                    selection_type: selectionType,
+                    required: Boolean(group.required),
+                    min_selections: minSelections,
+                    max_selections: maxSelections,
+                    options: normalizedOptions,
+                });
+            }
+
             const payload = {
                 name: form.name,
                 price: Math.round(parseFloat(form.price) * 100),
@@ -135,15 +194,7 @@ export default function EditItemModal({ item, categories = [], vendorId, onClose
                 low_stock_threshold: parseInt(form.low_stock_threshold, 10) || 5,
                 meal_time: form.meal_time,
                 image_url: form.image_url || null,
-                customization_groups: form.customization_groups.filter((group) => group.name.trim() && group.options.length > 0).map((group) => ({
-                    ...group,
-                    min_selections: group.required ? Math.max(1, Number(group.min_selections || 1)) : Number(group.min_selections || 0),
-                    max_selections: group.selection_type === 'single' ? 1 : Math.max(1, Number(group.max_selections || group.options.length)),
-                    options: group.options.filter((option) => option.name.trim()).map((option) => ({
-                        ...option, price: Math.max(0, Math.round(Number(option.price || 0) * 100)),
-                        max_quantity: Math.max(1, Math.min(20, Number(option.max_quantity || 1))),
-                    })),
-                })),
+                customization_groups: normalizedCustomizationGroups,
                 variations: form.variations
                     .filter((v) => v.name && v.price)
                     .map((v) => ({
